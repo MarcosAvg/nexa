@@ -729,8 +729,8 @@ Modal simple para editar la extensión telefónica de un enlace existente.
 
 Características:
 - Búsqueda automática al escribir nombre y apellido (350ms debounce)
-- Chip de persona vinculada con estado KONE (pendiente, entregada, sin tarjeta)
-- Snapshot `kone_status_at_registration` para precisión histórica
+- Chip de persona vinculada con estado de su tarjeta para los medios configurados (sin tarjeta, en proceso, pendiente de recoger, entregada, bloqueada o inactiva)
+- Snapshot `responsiva_status_at_registration` para precisión histórica
 - Validación completa antes de enviar
 - Modal de eliminación incluido
 

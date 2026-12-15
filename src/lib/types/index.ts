@@ -259,9 +259,9 @@ export interface CardlessRegistry {
     recorded_by: string;
     media_type_id?: string | null;
     /**
-     * Snapshot of whether the person had a pending "Firma Responsiva"
-     * ticket at the moment this record was created. Null means the record
-     * pre-dates this feature (backfilled by migration).
+     * Snapshot of the card delivery status at the moment this record was
+     * created: true = card exists but not delivered, false = delivered,
+     * null = no card of the configured media or unknown legacy record.
      */
     responsiva_status_at_registration: boolean | null;
     // Propiedades calculadas/combinadas

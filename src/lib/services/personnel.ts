@@ -37,6 +37,9 @@ import type {
 } from '../types';
 import { networkStore } from '../stores/network.svelte';
 
+/** Relación de catálogo necesaria para mapear `Card` en todos los listados. */
+const ACCESS_MEDIA_TYPE_SELECT = 'access_media_types(key, name, has_floors, requires_responsiva)';
+
 /** Row shape from personnel_with_status view or personnel table with joins */
 interface PersonnelRow {
     id: string;
@@ -378,8 +381,7 @@ export const personnelService = {
                 const realMediaIds = mediaTypeIds.filter((id) => id !== '__none__');
                 // El embed de visualización va SIEMPRE sin filtro: cada persona
                 // conserva todos sus medios aunque se filtre por uno.
-                const mediaDisplay: string =
-                    'access_media!left(id, identifier, status, programming_status, responsiva_status, access_media_types(name, has_floors, requires_responsiva))';
+                const mediaDisplay = `access_media!left(id, identifier, status, programming_status, responsiva_status, ${ACCESS_MEDIA_TYPE_SELECT})`;
                 // El embed con alias gobierna el match de personas sin recortar el anterior.
                 const mediaFilterRelation: string =
                     mediaTypeIds.length === 0
@@ -476,8 +478,7 @@ export const personnelService = {
         const hasNoneMedia = mediaTypeIds.includes('__none__');
         const realMediaIds = mediaTypeIds.filter((id) => id !== '__none__');
         // Visualización sin filtro + alias de filtrado (no recorta los medios mostrados).
-        const mediaDisplay =
-            'access_media!left(*, access_media_types(name, has_floors, requires_responsiva))';
+        const mediaDisplay = `access_media!left(*, ${ACCESS_MEDIA_TYPE_SELECT})`;
         const mediaFilterRelation =
             mediaTypeIds.length === 0
                 ? ''
@@ -599,8 +600,7 @@ export const personnelService = {
                 const realMediaIds = mediaTypeIds.filter((id) => id !== '__none__');
                 // Visualización sin filtro + alias de filtrado (la exportación
                 // incluye todos los medios de cada persona, no solo el filtrado).
-                const mediaDisplay =
-                    'access_media!left(*, access_media_types(name, has_floors, requires_responsiva))';
+                const mediaDisplay = `access_media!left(*, ${ACCESS_MEDIA_TYPE_SELECT})`;
                 const mediaFilterRelation =
                     mediaTypeIds.length === 0
                         ? ''
@@ -664,7 +664,7 @@ export const personnelService = {
                 const { data, error } = await supabase
                     .from('personnel')
                     .select(
-                        '*, access_media(*, access_media_types(name, has_floors, requires_responsiva)), access_assignments(media_type_id, access_media_types(id, key, name), access_assignment_permissions(resource_type, floors(label), special_accesses(name))), buildings(name), dependencies(name), schedules(*)',
+                        `*, access_media(*, ${ACCESS_MEDIA_TYPE_SELECT}), access_assignments(media_type_id, access_media_types(id, key, name), access_assignment_permissions(resource_type, floors(label), special_accesses(name))), buildings(name), dependencies(name), schedules(*)`,
                     )
                     .eq('id', id)
                     .single();
@@ -699,7 +699,7 @@ export const personnelService = {
                 const peopleQuery = supabase
                     .from('personnel')
                     .select(
-                        '*, access_media(*, access_media_types(name, key, has_floors, requires_responsiva)), access_assignments(media_type_id, access_media_types(id, key, name), access_assignment_permissions(resource_type, floors(label), special_accesses(name))), buildings(name), dependencies(name), schedules(*)',
+                        `*, access_media(*, ${ACCESS_MEDIA_TYPE_SELECT}), access_assignments(media_type_id, access_media_types(id, key, name), access_assignment_permissions(resource_type, floors(label), special_accesses(name))), buildings(name), dependencies(name), schedules(*)`,
                     )
                     .in('id', rpcIds);
 

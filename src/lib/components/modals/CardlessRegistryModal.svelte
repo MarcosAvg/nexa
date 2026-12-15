@@ -8,7 +8,11 @@
     import { personnelService } from '../../services/personnel';
     import { catalogState } from '../../stores';
     import { moduleState } from '../../stores/module.svelte';
-    import { isMediaAllowed } from '../../utils';
+    import {
+        detectCardlessCardStatus,
+        responsivaSnapshotFromStatus,
+        type CardlessCardStatus,
+    } from '../../utils/cardlessStatus';
     import type { CardlessRegistry, Person } from '../../types';
     import { toast } from 'svelte-sonner';
     import { networkStore } from '../../stores/network.svelte';
@@ -218,45 +222,32 @@
     /** Medios configurados para Sin Tarjeta (vacío = todos). Reactivo a la config. */
     let configuredMediaKeys = $derived(moduleState.moduleMediaKeys('registro_sin_tarjeta'));
 
-    /** Tarjeta con responsiva de los medios configurados (o null si no hay). */
-    function findResponsivaCard(cards: any[] | null | undefined) {
-        return (cards ?? []).find(
-            (c) => c.requires_responsiva === true && isMediaAllowed(c.media_key, configuredMediaKeys),
-        );
-    }
-
-    let hasPendingResponsiva = $derived.by(() => {
-        if (!selectedPerson) return false;
+    /** Estatus actual de la tarjeta de la persona vinculada. */
+    let cardStatus = $derived.by((): CardlessCardStatus => {
+        if (!selectedPerson) return 'sin_tarjeta';
         if (editingRegistry && selectedPerson.id === editingRegistry.person_id) {
-            return !!editingRegistry.pendingResponsiva;
+            const stored = editingRegistry.responsiva_status_at_registration;
+            if (stored === true) return 'pendiente_recoger';
+            if (stored === false) return 'entregada';
+            // Registro legacy sin snapshot: usar el estado en vivo calculado por el servicio.
+            return editingRegistry.pendingResponsiva ? 'pendiente_recoger' : 'entregada';
         }
-        const responsivaCard = findResponsivaCard(selectedPerson.cards);
-        return !!(
-            responsivaCard &&
-            responsivaCard.responsiva_status !== 'signed' &&
-            responsivaCard.responsiva_status !== 'legacy'
-        );
+        return detectCardlessCardStatus(selectedPerson.cards, configuredMediaKeys);
     });
 
     /**
      * Three-value snapshot for responsiva_status_at_registration:
-     *   true  → tiene tarjeta de un medio configurado asignada y pendiente de firma
-     *   false → tiene tarjeta de un medio configurado asignada y ya firmada (digital o legacy)
+     *   true  → tiene tarjeta de un medio configurado asignada pero no entregada
+     *   false → tiene tarjeta de un medio configurado asignada y ya entregada
      *   null  → no tiene tarjeta de un medio configurado asignada (o persona no vinculada)
      */
     let responsivaStatusSnapshot = $derived.by((): boolean | null => {
         if (!selectedPerson) return null;
-        // Al editar, reutilizar el snapshot almacenado si la persona no ha cambiado
+        // Al editar, conservar el snapshot almacenado si la persona no ha cambiado.
         if (editingRegistry && selectedPerson.id === editingRegistry.person_id) {
             return editingRegistry.responsiva_status_at_registration ?? null;
         }
-        const responsivaCard = findResponsivaCard(selectedPerson.cards);
-        // Sin tarjeta que requiera responsiva asignada
-        if (!responsivaCard) return null;
-        // Tiene tarjeta del medio — verificar si responsiva sigue pendiente
-        const isPending =
-            responsivaCard.responsiva_status !== 'signed' && responsivaCard.responsiva_status !== 'legacy';
-        return isPending;
+        return responsivaSnapshotFromStatus(cardStatus);
     });
 
     function resolveBuildingId(): number | null {
@@ -546,7 +537,7 @@
                                     <p class="text-emerald-800 font-semibold text-sm">
                                         {selectedPerson.name}
                                     </p>
-                                    {#if responsivaStatusSnapshot === true}
+                                    {#if cardStatus === 'pendiente_recoger'}
                                         <span
                                             class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200 leading-none whitespace-nowrap"
                                         >
@@ -569,7 +560,27 @@
                                             >
                                             Pendiente de recoger la tarjeta
                                         </span>
-                                    {:else if responsivaStatusSnapshot === false}
+                                    {:else if cardStatus === 'en_proceso'}
+                                        <span
+                                            class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-sky-100 text-sky-700 border border-sky-200 leading-none whitespace-nowrap"
+                                        >
+                                            <svg
+                                                xmlns="http://www.w3.org/2000/svg"
+                                                width="8"
+                                                height="8"
+                                                viewBox="0 0 24 24"
+                                                fill="none"
+                                                stroke="currentColor"
+                                                stroke-width="3"
+                                                stroke-linecap="round"
+                                                stroke-linejoin="round"
+                                                ><circle cx="12" cy="12" r="10" /><polyline
+                                                    points="12 6 12 12 16 14"
+                                                /></svg
+                                            >
+                                            Tarjeta en proceso
+                                        </span>
+                                    {:else if cardStatus === 'entregada'}
                                         <span
                                             class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200 leading-none whitespace-nowrap"
                                         >
@@ -586,6 +597,18 @@
                                                 ><polyline points="20 6 9 17 4 12" /></svg
                                             >
                                             Tarjeta entregada
+                                        </span>
+                                    {:else if cardStatus === 'bloqueada'}
+                                        <span
+                                            class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-200 leading-none whitespace-nowrap"
+                                        >
+                                            Tarjeta bloqueada
+                                        </span>
+                                    {:else if cardStatus === 'inactiva'}
+                                        <span
+                                            class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200 leading-none whitespace-nowrap"
+                                        >
+                                            Tarjeta inactiva
                                         </span>
                                     {:else}
                                         <span

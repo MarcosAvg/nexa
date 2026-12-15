@@ -48,10 +48,10 @@ export type CardlessRegistryInput = {
     recorded_at?: string;
     media_type_id?: string | null;
     /**
-     * Snapshot of the responsiva status at the moment of registration.
-     * true  = had a pending "Firma Responsiva" ticket for a card of the media.
-     * false = no pending ticket (card already delivered or no card of the media).
-     * null  = unknown / pre-migration record.
+     * Snapshot of the card delivery status at the moment of registration.
+     * true  = had a card of the configured media but it was not delivered yet.
+     * false = had a card of the configured media and it was already delivered.
+     * null  = no card of the configured media, or pre-migration unknown record.
      */
     responsiva_status_at_registration?: boolean | null;
 };
