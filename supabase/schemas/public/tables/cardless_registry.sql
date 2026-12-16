@@ -9,14 +9,18 @@ create table "public"."cardless_registry" (
   "floor"                       text,
   "reason"                      text                     not null,
   "comments"                    text,
-  "recorded_at"                 timestamp with time zone default now(),
-  "recorded_by"                 uuid,
-  "kone_status_at_registration" boolean,
+  "recorded_at"                      timestamp with time zone default now(),
+  "recorded_by"                      uuid,
+  "media_type_id"                    uuid,
+  "card_status_at_registration"      text,
+  "responsiva_status_at_registration" boolean,
   constraint "cardless_registry_building_id_fkey" foreign key (building_id) references public.buildings(id) on delete set null,
   constraint "cardless_registry_pkey" primary key (id),
   constraint "cardless_registry_dependency_id_fkey" foreign key (dependency_id) references public.dependencies(id),
+  constraint "cardless_registry_media_type_id_fkey" foreign key (media_type_id) references public.access_media_types(id) on delete set null,
   constraint "cardless_registry_person_id_fkey" foreign key (person_id) references public.personnel(id) on delete set null,
-  constraint "cardless_registry_recorded_by_fkey" foreign key (recorded_by) references public.profiles(id) on delete set null
+  constraint "cardless_registry_recorded_by_fkey" foreign key (recorded_by) references public.profiles(id) on delete set null,
+  constraint "cardless_registry_card_status_check" check ((card_status_at_registration is null) or (card_status_at_registration = any (array['sin_tarjeta'::text, 'en_proceso'::text, 'pendiente_recoger'::text, 'entregada'::text, 'bloqueada'::text, 'inactiva'::text])))
 );
 
 alter table "public"."cardless_registry"
@@ -26,10 +30,12 @@ create index idx_cardless_registry_building_id on public.cardless_registry using
 
 create index idx_cardless_registry_dependency_id on public.cardless_registry using btree (dependency_id);
 
-create index idx_cardless_registry_kone_status on public.cardless_registry using btree (kone_status_at_registration)
-  where (kone_status_at_registration is not null);
+create index idx_cardless_registry_media_type_id on public.cardless_registry using btree (media_type_id);
 
 create index idx_cardless_registry_person_id on public.cardless_registry using btree (person_id);
+
+create index idx_cardless_registry_responsiva_status on public.cardless_registry using btree (responsiva_status_at_registration)
+  where (responsiva_status_at_registration is not null);
 
 create index idx_cardless_registry_reason on public.cardless_registry using btree (reason);
 
@@ -67,6 +73,8 @@ create policy "Cardless registry viewable by operators" on "public"."cardless_re
 
 grant delete, insert, maintain, references, select, trigger, truncate, update on table "public"."cardless_registry" to "authenticated", "postgres", "service_role";
 
-comment on column "public"."cardless_registry"."kone_status_at_registration" is 'Snapshot: TRUE si la persona tenía un ticket "Firma Responsiva" pendiente para una tarjeta KONE al momento de hacer este registro. NULL = registro manual sin person_id vinculado, o registro pre-migración sin datos suficientes.';
+comment on column "public"."cardless_registry"."card_status_at_registration" is 'Estado de la tarjeta del medio configurado al momento del registro. NULL = persona no vinculada o registro legacy sin estado guardado.';
+
+comment on column "public"."cardless_registry"."responsiva_status_at_registration" is 'Snapshot booleano histórico: TRUE = tarjeta del medio no entregada; FALSE = entregada; NULL = sin tarjeta del medio o registro legacy sin datos suficientes.';
 
 create policy "Active users only" on "public"."cardless_registry" as restrictive for all to public using (public.current_user_is_active());

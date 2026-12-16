@@ -259,9 +259,13 @@ export interface CardlessRegistry {
     recorded_by: string;
     media_type_id?: string | null;
     /**
-     * Snapshot of the card delivery status at the moment this record was
-     * created: true = card exists but not delivered, false = delivered,
-     * null = no card of the configured media or unknown legacy record.
+     * Estado explícito de la tarjeta al momento del registro (registros nuevos).
+     * null = persona sin vínculo o registro legacy sin estado guardado.
+     */
+    card_status_at_registration: import('../utils/cardlessStatus').CardlessCardStatus | null;
+    /**
+     * Snapshot histórico booleano: true = tarjeta no entregada, false = entregada,
+     * null = sin tarjeta del medio o registro legacy unknown.
      */
     responsiva_status_at_registration: boolean | null;
     // Propiedades calculadas/combinadas
@@ -269,7 +273,11 @@ export interface CardlessRegistry {
     buildingName?: string;
     dependencyName?: string;
     recordedByName?: string;
-    /** @deprecated Use responsiva_status_at_registration for historical accuracy */
+    /** Estado resuelto por el servicio para mostrar en UI/exportaciones. */
+    cardStatus?: import('../utils/cardlessStatus').CardlessCardStatus | null;
+    /** true cuando el estado proviene de una consulta en vivo (registro legacy). */
+    cardStatusIsLive?: boolean;
+    /** @deprecated Usar `cardStatus`; se conserva para compatibilidad de formatos. */
     pendingResponsiva?: boolean;
 }
 

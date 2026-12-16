@@ -53,9 +53,12 @@ export class ModuleState {
      * default si no hay nada guardado.
      */
     moduleMediaKeys(id: string): string[] {
-        const cfg = this.config(id);
-        if (Array.isArray(cfg.mediaKeys) && cfg.mediaKeys.length > 0) return [...cfg.mediaKeys];
-        if (typeof cfg.mediaKey === 'string' && cfg.mediaKey) return [cfg.mediaKey];
+        const raw = this.state[id] ?? {};
+        // Respetar la selección guardada (incluida una lista vacía explícita).
+        if (Array.isArray(raw.mediaKeys)) return [...raw.mediaKeys];
+        // Migrar configuración legacy de un solo medio sin caer al default.
+        if (typeof raw.mediaKey === 'string' && raw.mediaKey) return [raw.mediaKey];
+
         const fallback = DEFAULTS[id]?.mediaKeys;
         if (Array.isArray(fallback) && fallback.length > 0) return [...fallback];
         const fallbackKey = DEFAULTS[id]?.mediaKey;

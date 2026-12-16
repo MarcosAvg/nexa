@@ -2,6 +2,12 @@ import type * as ExcelJSTypes from 'exceljs';
 import { addLogoToSheet, autoRowHeight } from './xlsxShared';
 import { batchPaginate } from './batchPaginate';
 import { settingsState } from '../stores';
+import { moduleState } from '../stores/module.svelte';
+import {
+    cardlessStatusPresentation,
+    resolveCardlessRegistryStatus,
+    type CardlessCardStatus,
+} from './cardlessStatus';
 
 // ─── Types ─────────────────────────────────────────────────────────────
 
@@ -18,6 +24,9 @@ export type CardlessRegistryExportRow = {
     recorded_at: string;
     recordedByName?: string | null;
     personName?: string | null;
+    card_status_at_registration?: string | null;
+    responsiva_status_at_registration?: boolean | null;
+    cardStatus?: CardlessCardStatus | null;
     pendingResponsiva?: boolean;
     responsivaSignedAt?: string | null;
 };
@@ -43,6 +52,8 @@ type CardlessPersonAgg = {
     dates: number[];
     operators: Set<string>;
     isLinked: boolean;
+    cardStatus?: CardlessCardStatus | null;
+    latestStatusAt?: number;
     pendingResponsiva?: boolean;
     responsivaSignedAt?: string | null;
 };
@@ -73,28 +84,46 @@ function cardlessPersonLabel(reg: CardlessRegistryExportRow): {
     return { name, firstName, lastName, employeeNo: reg.employee_no || '' };
 }
 
-async function fetchResponsivaSignDates(mediaTypeId?: string): Promise<Map<string, string>> {
+function exportRowCardStatus(reg: CardlessRegistryExportRow): CardlessCardStatus | null {
+    if (reg.cardStatus) return reg.cardStatus;
+    return resolveCardlessRegistryStatus({
+        linked: !!reg.person_id,
+        storedStatus: reg.card_status_at_registration,
+        legacySnapshot: reg.responsiva_status_at_registration,
+        liveStatus: reg.pendingResponsiva ? 'pendiente_recoger' : null,
+    });
+}
+
+function exportStatusLabel(status: CardlessCardStatus | null | undefined): string {
+    return cardlessStatusPresentation(status).label.toUpperCase();
+}
+
+async function fetchResponsivaSignDates(mediaKeys: string[]): Promise<Map<string, string>> {
     const { supabase } = await import('../supabase');
     const signMap = new Map<string, string>();
-
-    const mediaKey = typeof mediaTypeId === 'string' ? mediaTypeId : 'kone';
+    const queryKeys: (string | null)[] = mediaKeys.length > 0 ? mediaKeys : [null];
 
     try {
-        const allRows = await batchPaginate<any>(async (from, to) => {
-            const { data, error } = await supabase
-                .from('signed_documents')
-                .select('person_id, created_at, document_templates!inner(access_media_types!inner(key))')
-                .eq('document_templates.access_media_types.key', mediaKey)
-                .order('created_at', { ascending: false })
-                .range(from, to);
-            return { data, error };
-        }, 1000);
+        for (const mediaKey of queryKeys) {
+            const allRows = await batchPaginate<any>(async (from, to) => {
+                let query = supabase
+                    .from('signed_documents')
+                    .select('person_id, created_at, document_templates!inner(access_media_types!inner(key))')
+                    .order('created_at', { ascending: false })
+                    .range(from, to);
+                if (mediaKey) {
+                    query = query.eq('document_templates.access_media_types.key', mediaKey);
+                }
+                const { data, error } = await query;
+                return { data, error };
+            }, 1000);
 
-        for (const row of allRows as { person_id: string; created_at: string }[]) {
-            if (!row.person_id) continue;
-            const existing = signMap.get(row.person_id);
-            if (!existing || row.created_at > existing) {
-                signMap.set(row.person_id, row.created_at);
+            for (const row of allRows as { person_id: string; created_at: string }[]) {
+                if (!row.person_id) continue;
+                const existing = signMap.get(row.person_id);
+                if (!existing || row.created_at > existing) {
+                    signMap.set(row.person_id, row.created_at);
+                }
             }
         }
     } catch {
@@ -157,8 +186,17 @@ function aggregateCardlessData(data: CardlessRegistryExportRow[]) {
         if (!agg.lastName && label.lastName) agg.lastName = label.lastName;
         if (agg.dependency === 'Sin dependencia' && reg.dependencyName) agg.dependency = reg.dependencyName;
         if (agg.building === 'Sin edificio' && reg.buildingName) agg.building = reg.buildingName;
-        if (reg.person_id) agg.isLinked = true;
-        if (reg.pendingResponsiva !== undefined) agg.pendingResponsiva = reg.pendingResponsiva;
+        if (reg.person_id) {
+            agg.isLinked = true;
+            const statusTs = Number.isNaN(ts) ? 0 : ts;
+            if (agg.latestStatusAt === undefined || statusTs >= agg.latestStatusAt) {
+                const status = exportRowCardStatus(reg);
+                agg.cardStatus = status;
+                agg.latestStatusAt = statusTs;
+                agg.pendingResponsiva =
+                    status !== null && status !== 'entregada' && status !== 'sin_tarjeta';
+            }
+        }
         if (reg.responsivaSignedAt) {
             if (!agg.responsivaSignedAt || reg.responsivaSignedAt > agg.responsivaSignedAt) {
                 agg.responsivaSignedAt = reg.responsivaSignedAt;
@@ -488,6 +526,17 @@ async function addCardlessReincidenceSheet(
         slate: { head: 'FFF1F5F9', sub: 'FF334155', fill: 'FFF8FAFC' },
     };
 
+    const statusColors = (status: CardlessCardStatus | null | undefined) => {
+        const tone = cardlessStatusPresentation(status).tone;
+        return tone === 'rose'
+            ? COLORS.rose
+            : tone === 'emerald'
+              ? COLORS.emerald
+              : tone === 'sky'
+                ? COLORS.sky
+                : COLORS.slate;
+    };
+
     const { people } = aggregateCardlessData(data);
     const total = data.length;
     const uniquePeople = people.length;
@@ -637,11 +686,8 @@ async function addCardlessReincidenceSheet(
 
         const severity = person.count >= 3 ? COLORS.rose : person.count >= 2 ? COLORS.amber : COLORS.slate;
 
-        const responsivaLabel = !person.isLinked
-            ? 'N/A'
-            : person.pendingResponsiva
-              ? 'PENDIENTE DE RECOGER'
-              : 'ENTREGADA';
+        const personStatus = person.cardStatus ?? null;
+        const responsivaLabel = !person.isLinked ? 'N/A' : exportStatusLabel(personStatus);
 
         const signedAtLabel = !person.isLinked
             ? ''
@@ -723,16 +769,9 @@ async function addCardlessReincidenceSheet(
             }
 
             if (colNumber === 14) {
-                if (!person.isLinked) {
-                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.slate.head } };
-                    cell.font = { name: 'Arial', size: 8, bold: true, color: { argb: COLORS.slate.sub } };
-                } else if (person.pendingResponsiva) {
-                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.rose.head } };
-                    cell.font = { name: 'Arial', size: 8, bold: true, color: { argb: COLORS.rose.sub } };
-                } else {
-                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.emerald.head } };
-                    cell.font = { name: 'Arial', size: 8, bold: true, color: { argb: COLORS.emerald.sub } };
-                }
+                const colors = person.isLinked ? statusColors(personStatus) : COLORS.slate;
+                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: colors.head } };
+                cell.font = { name: 'Arial', size: 8, bold: true, color: { argb: colors.sub } };
                 cell.alignment = { vertical: 'middle', horizontal: 'center' };
             }
 
@@ -744,10 +783,14 @@ async function addCardlessReincidenceSheet(
                 } else if (person.responsivaSignedAt) {
                     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.emerald.head } };
                     cell.font = { name: 'Arial', size: 8, bold: true, color: { argb: COLORS.emerald.sub } };
-                } else if (!person.pendingResponsiva) {
+                } else if (personStatus === 'entregada') {
                     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.sky.head } };
                     cell.font = { name: 'Arial', size: 8, italic: true, color: { argb: COLORS.sky.sub } };
                     cell.value = 'Entrega previa al sistema';
+                } else if (personStatus === 'sin_tarjeta' || personStatus === null) {
+                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.slate.head } };
+                    cell.font = { name: 'Arial', size: 8, italic: true, color: { argb: COLORS.slate.sub } };
+                    cell.value = 'N/A';
                 } else {
                     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.rose.head } };
                     cell.font = { name: 'Arial', size: 8, italic: true, color: { argb: COLORS.rose.sub } };
@@ -775,19 +818,19 @@ export async function exportCardlessRegistryToExcel(
     data: CardlessRegistryExportRow[],
     filters?: CardlessRegistryExportFilters,
     returnBuffer?: false,
-    mediaKey?: string,
+    mediaKeys?: string[],
 ): Promise<void>;
 export async function exportCardlessRegistryToExcel(
     data: CardlessRegistryExportRow[],
     filters: CardlessRegistryExportFilters | undefined,
     returnBuffer: true,
-    mediaKey?: string,
+    mediaKeys?: string[],
 ): Promise<{ buffer: ArrayBuffer; filename: string }>;
 export async function exportCardlessRegistryToExcel(
     data: CardlessRegistryExportRow[],
     filters?: CardlessRegistryExportFilters,
     returnBuffer?: boolean,
-    mediaKey = 'kone',
+    mediaKeys = moduleState.moduleMediaKeys('registro_sin_tarjeta'),
 ): Promise<void | { buffer: ArrayBuffer; filename: string }> {
     const [ExcelJSModule, { saveAs: saveAsFunction }] = await Promise.all([
         import('exceljs'),
@@ -795,7 +838,10 @@ export async function exportCardlessRegistryToExcel(
     ]);
     const workbook = new (ExcelJSModule.default || ExcelJSModule).Workbook();
 
-    const mediaLabel = mediaKey === 'kone' ? 'KONE' : mediaKey.toUpperCase();
+    const mediaLabel =
+        mediaKeys.length > 0
+            ? mediaKeys.map((key) => (key === 'kone' ? 'KONE' : key.toUpperCase())).join(' / ')
+            : 'TODOS';
 
     const COLORS = {
         title: 'FF1E293B',
@@ -820,7 +866,18 @@ export async function exportCardlessRegistryToExcel(
     if (filters?.search) filterParts.push(`Búsqueda: "${filters.search}"`);
     const filterDescription = filterParts.length ? `  |  ${filterParts.join('  |  ')}` : '';
 
-    const signDateMap = await fetchResponsivaSignDates(mediaKey);
+    const statusColors = (status: CardlessCardStatus | null | undefined) => {
+        const tone = cardlessStatusPresentation(status).tone;
+        return tone === 'rose'
+            ? COLORS.rose
+            : tone === 'emerald'
+              ? COLORS.emerald
+              : tone === 'sky'
+                ? COLORS.sky
+                : COLORS.slate;
+    };
+
+    const signDateMap = await fetchResponsivaSignDates(mediaKeys);
     const enrichedData: CardlessRegistryExportRow[] = data.map((row) => ({
         ...row,
         responsivaSignedAt: row.person_id ? (signDateMap.get(row.person_id) ?? null) : null,
@@ -942,6 +999,7 @@ export async function exportCardlessRegistryToExcel(
     enrichedData.forEach((reg) => {
         const { firstName, lastName } = cardlessPersonLabel(reg);
         const isLinked = !!reg.person_id;
+        const regStatus = exportRowCardStatus(reg);
         const signedAt = reg.responsivaSignedAt
             ? new Date(reg.responsivaSignedAt).toLocaleString('es-MX', {
                   year: 'numeric',
@@ -964,11 +1022,7 @@ export async function exportCardlessRegistryToExcel(
             comments: reg.comments || '',
             recorded_at: new Date(reg.recorded_at).toLocaleString('es-MX'),
             recorded_by: reg.recordedByName || '',
-            pending_responsiva: !isLinked
-                ? 'N/A'
-                : reg.pendingResponsiva
-                  ? 'PENDIENTE DE RECOGER'
-                  : 'ENTREGADA',
+            pending_responsiva: !isLinked ? 'N/A' : exportStatusLabel(regStatus),
             signed_at: !isLinked ? '' : signedAt || '',
         });
 
@@ -1032,16 +1086,9 @@ export async function exportCardlessRegistryToExcel(
             }
 
             if (colNumber === 12) {
-                if (!isLinked) {
-                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.slate.head } };
-                    cell.font = { name: 'Arial', size: 8, bold: true, color: { argb: COLORS.slate.sub } };
-                } else if (reg.pendingResponsiva) {
-                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.rose.head } };
-                    cell.font = { name: 'Arial', size: 8, bold: true, color: { argb: COLORS.rose.sub } };
-                } else {
-                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.emerald.head } };
-                    cell.font = { name: 'Arial', size: 8, bold: true, color: { argb: COLORS.emerald.sub } };
-                }
+                const colors = isLinked ? statusColors(regStatus) : COLORS.slate;
+                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: colors.head } };
+                cell.font = { name: 'Arial', size: 8, bold: true, color: { argb: colors.sub } };
                 cell.alignment = { vertical: 'middle', horizontal: 'center' };
             }
 
@@ -1053,10 +1100,14 @@ export async function exportCardlessRegistryToExcel(
                 } else if (reg.responsivaSignedAt) {
                     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.emerald.head } };
                     cell.font = { name: 'Arial', size: 8, bold: true, color: { argb: COLORS.emerald.sub } };
-                } else if (!reg.pendingResponsiva) {
+                } else if (regStatus === 'entregada') {
                     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.sky.head } };
                     cell.font = { name: 'Arial', size: 8, italic: true, color: { argb: COLORS.sky.sub } };
                     cell.value = 'Entrega previa al sistema';
+                } else if (regStatus === 'sin_tarjeta' || regStatus === null) {
+                    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.slate.head } };
+                    cell.font = { name: 'Arial', size: 8, italic: true, color: { argb: COLORS.slate.sub } };
+                    cell.value = 'N/A';
                 } else {
                     cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.rose.head } };
                     cell.font = { name: 'Arial', size: 8, italic: true, color: { argb: COLORS.rose.sub } };

@@ -1,10 +1,16 @@
 import { supabase } from '../supabase';
-import { withErrorHandling, withErrorHandlingSafe, resolveMediaTypeIds } from '../utils';
+import { withErrorHandling, withErrorHandlingSafe } from '../utils';
 import type { CardlessRegistry } from '../types';
 import type { CardlessRegistryExportFilters } from '../utils';
 import { networkStore } from '../stores/network.svelte';
 import { moduleState } from '../stores/module.svelte';
-import { catalogState } from '../stores/catalogs.svelte';
+import {
+    detectCardlessCardStatus,
+    isCardlessCardStatus,
+    resolveCardlessRegistryStatus,
+    type CardlessCardInput,
+    type CardlessCardStatus,
+} from '../utils/cardlessStatus';
 
 const REASONS = [
     'No se le ha entregado',
@@ -47,11 +53,13 @@ export type CardlessRegistryInput = {
     comments?: string | null;
     recorded_at?: string;
     media_type_id?: string | null;
+    /** Estado explícito de la tarjeta al momento del registro. */
+    card_status_at_registration?: CardlessCardStatus | null;
     /**
-     * Snapshot of the card delivery status at the moment of registration.
-     * true  = had a card of the configured media but it was not delivered yet.
-     * false = had a card of the configured media and it was already delivered.
-     * null  = no card of the configured media, or pre-migration unknown record.
+     * Snapshot booleano histórico.
+     * true  = tenía tarjeta del medio configurado pero no entregada.
+     * false = tenía tarjeta del medio configurado y ya entregada.
+     * null  = sin tarjeta del medio o registro legacy desconocido.
      */
     responsiva_status_at_registration?: boolean | null;
 };
@@ -64,66 +72,69 @@ const SELECT_WITH_RELATIONS = `
     profiles!recorded_by(full_name)
 `;
 
-/**
- * Medios configurados para Sin Tarjeta (ids de `access_media_types`).
- * `null` = sin filtro (todos los medios): preserva el comportamiento anterior
- * cuando no hay configuración o el catálogo aún no cargó.
- */
-function getConfiguredMediaTypeIds(): string[] | null {
-    const keys = moduleState.moduleMediaKeys('registro_sin_tarjeta');
-    if (keys.length === 0) return null;
-    const ids = resolveMediaTypeIds(
-        keys,
-        (catalogState.mediaTypes ?? []).map((m: any) => ({ key: m.key, id: m.id })),
-    );
-    return ids.length > 0 ? ids : null;
+/** Medios configurados para Sin Tarjeta (keys de `access_media_types`). */
+function getConfiguredMediaKeys(): string[] {
+    return moduleState.moduleMediaKeys('registro_sin_tarjeta');
 }
 
+type AccessMediaStatusRow = {
+    person_id: string | null;
+    status: string | null;
+    programming_status: string | null;
+    responsiva_status: string | null;
+    access_media_types?:
+        | { key?: string | null; requires_responsiva?: boolean | null }
+        | { key?: string | null; requires_responsiva?: boolean | null }[]
+        | null;
+};
+
 /**
- * Returns the set of person IDs that have at least one pending "Firma Responsiva"
- * ticket linked to a card requiring a responsiva, limitado a los medios dados.
+ * Calcula el estado actual de la tarjeta para registros legacy (sin snapshot ni
+ * estado guardado) usando la misma lógica canónica del formulario.
  */
-async function fetchPendingResponsivaSet(
+async function fetchLiveCardStatusMap(
     personIds: string[],
-    mediaTypeIds?: string[] | null,
-): Promise<Set<string>> {
+    mediaKeys: string[],
+): Promise<Map<string, CardlessCardStatus>> {
     const unique = [...new Set(personIds.filter(Boolean))];
-    if (unique.length === 0) return new Set();
+    const result = new Map<string, CardlessCardStatus>();
+    if (unique.length === 0) return result;
 
-    const { data, error } = await supabase
-        .from('tickets')
-        .select(
-            'person_id, access_media!access_media_id(media_type_id, access_media_types(requires_responsiva))',
-        )
-        .eq('type', 'Firma Responsiva')
-        .eq('status', 'pending')
-        .in('person_id', unique);
-
-    if (error || !data) return new Set();
-
-    return new Set(
-        (
-            data as {
-                person_id: string;
-                access_media?:
-                    | {
-                          media_type_id?: string | null;
-                          access_media_types?: { requires_responsiva?: boolean | null } | null;
-                      }[]
-                    | null;
-            }[]
-        )
-            .filter((t) =>
-                (t.access_media ?? []).some?.(
-                    (c) =>
-                        c.access_media_types?.requires_responsiva === true &&
-                        (!mediaTypeIds ||
-                            mediaTypeIds.length === 0 ||
-                            (c.media_type_id != null && mediaTypeIds.includes(String(c.media_type_id)))),
-                ),
+    const cardsByPerson = new Map<string, CardlessCardInput[]>();
+    const CHUNK_SIZE = 150;
+    for (let i = 0; i < unique.length; i += CHUNK_SIZE) {
+        const chunk = unique.slice(i, i + CHUNK_SIZE);
+        const { data, error } = await supabase
+            .from('access_media')
+            .select(
+                'person_id, status, programming_status, responsiva_status, access_media_types(key, requires_responsiva)',
             )
-            .map((t) => t.person_id),
-    );
+            .in('person_id', chunk);
+
+        if (error || !data) continue;
+
+        for (const row of data as AccessMediaStatusRow[]) {
+            if (!row.person_id) continue;
+            const mediaType = Array.isArray(row.access_media_types)
+                ? row.access_media_types[0]
+                : row.access_media_types;
+            const cards = cardsByPerson.get(row.person_id) ?? [];
+            cards.push({
+                media_key: mediaType?.key ?? '',
+                status: row.status,
+                programming_status: row.programming_status,
+                responsiva_status: row.responsiva_status,
+                requires_responsiva: mediaType?.requires_responsiva,
+            });
+            cardsByPerson.set(row.person_id, cards);
+        }
+    }
+
+    for (const id of unique) {
+        const cards = cardsByPerson.get(id);
+        result.set(id, cards ? detectCardlessCardStatus(cards, mediaKeys) : 'sin_tarjeta');
+    }
+    return result;
 }
 
 interface RegistryRow {
@@ -140,6 +151,7 @@ interface RegistryRow {
     recorded_at: string;
     recorded_by: string;
     media_type_id: string | null;
+    card_status_at_registration?: string | null;
     responsiva_status_at_registration: boolean | null;
     personnel?: { first_name: string; last_name: string; employee_no: string } | null;
     buildings?: { name: string } | null;
@@ -166,6 +178,9 @@ const mapCardlessRegistryRecord = (r: RegistryRow): CardlessRegistry => {
         recorded_at: r.recorded_at,
         recorded_by: r.recorded_by,
         media_type_id: r.media_type_id ?? null,
+        card_status_at_registration: isCardlessCardStatus(r.card_status_at_registration)
+            ? r.card_status_at_registration
+            : null,
         responsiva_status_at_registration: r.responsiva_status_at_registration ?? null,
         personName,
         buildingName: r.buildings?.name || undefined,
@@ -174,33 +189,39 @@ const mapCardlessRegistryRecord = (r: RegistryRow): CardlessRegistry => {
     };
 };
 
-async function enrichWithResponsiva(
-    registries: CardlessRegistry[],
-    mediaTypeIds?: string[] | null,
-): Promise<CardlessRegistry[]> {
-    // Medios configurados en Configuración → Módulos; por defecto (undefined)
-    // se resuelven aquí. `null` explícito = todos (sin filtro).
-    const filterIds = mediaTypeIds === undefined ? getConfiguredMediaTypeIds() : mediaTypeIds;
-    // Solo consultar estado actual de ticket para registros sin snapshot almacenado
-    // (i.e. pre-migration records where responsiva_status_at_registration is null).
+async function enrichWithResponsiva(registries: CardlessRegistry[]): Promise<CardlessRegistry[]> {
+    const configuredMediaKeys = getConfiguredMediaKeys();
     const legacyIds = registries
-        .filter((r) => r.person_id && r.responsiva_status_at_registration === null)
+        .filter(
+            (r) =>
+                r.person_id &&
+                !isCardlessCardStatus(r.card_status_at_registration) &&
+                r.responsiva_status_at_registration === null,
+        )
         .map((r) => r.person_id as string);
 
-    let pendingSet = new Set<string>();
-    if (legacyIds.length > 0) {
-        pendingSet = await fetchPendingResponsivaSet(legacyIds, filterIds);
-    }
+    const liveStatusById = await fetchLiveCardStatusMap(legacyIds, configuredMediaKeys);
 
     return registries.map((r) => {
-        // Si el snapshot ya está almacenado, usarlo directamente.
-        if (r.responsiva_status_at_registration !== null) {
-            return { ...r, pendingResponsiva: r.responsiva_status_at_registration ?? false };
-        }
-        // Registro heredado: recurrir a consulta en vivo.
+        const linked = !!r.person_id;
+        const liveStatus = linked ? (liveStatusById.get(r.person_id as string) ?? 'sin_tarjeta') : null;
+        const hasStoredStatus = isCardlessCardStatus(r.card_status_at_registration);
+        const hasLegacySnapshot = r.responsiva_status_at_registration !== null;
+        const cardStatus = resolveCardlessRegistryStatus({
+            linked,
+            storedStatus: r.card_status_at_registration,
+            legacySnapshot: r.responsiva_status_at_registration,
+            liveStatus,
+        });
+        const cardStatusIsLive = linked && !hasStoredStatus && !hasLegacySnapshot;
+        const pendingResponsiva =
+            cardStatus !== null && cardStatus !== 'entregada' && cardStatus !== 'sin_tarjeta';
+
         return {
             ...r,
-            pendingResponsiva: r.person_id ? pendingSet.has(r.person_id) : false,
+            cardStatus,
+            cardStatusIsLive,
+            pendingResponsiva,
         };
     });
 }
@@ -259,6 +280,8 @@ export const cardlessRegistryService = {
             if (!networkStore.isOnline) {
                 return { data: [], count: 0 };
             }
+
+            await moduleState.loadFromServer();
 
             let query = supabase.from('cardless_registry').select(SELECT_WITH_RELATIONS, { count: 'exact' });
 
@@ -373,13 +396,22 @@ export const cardlessRegistryService = {
         );
     },
 
+    configuredMediaKeys(): string[] {
+        return getConfiguredMediaKeys();
+    },
+
     async exportToExcel(
         registries: CardlessRegistry[],
         filters?: CardlessRegistryExportFilters,
     ): Promise<void> {
         return withErrorHandling(async () => {
             const { exportCardlessRegistryToExcel } = await import('../utils/xlsxExport');
-            await exportCardlessRegistryToExcel(registries, filters);
+            await exportCardlessRegistryToExcel(
+                registries,
+                filters,
+                false,
+                getConfiguredMediaKeys(),
+            );
         }, 'Export Registry');
     },
 };

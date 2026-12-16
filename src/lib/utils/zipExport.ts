@@ -154,6 +154,7 @@ export async function exportCardlessRegistryAllDependenciesAsZip(
     const dateStr = new Date().toISOString().split('T')[0];
     const files: { buffer: ArrayBuffer; filename: string }[] = [];
     const total = dependencies.length;
+    const mediaKeys = cardlessRegistryService.configuredMediaKeys();
 
     for (let i = 0; i < dependencies.length; i++) {
         const dep = dependencies[i];
@@ -172,6 +173,7 @@ export async function exportCardlessRegistryAllDependenciesAsZip(
                 dependency: [dep.name],
             },
             true,
+            mediaKeys,
         );
         files.push(result);
     }

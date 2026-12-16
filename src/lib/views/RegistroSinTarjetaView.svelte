@@ -24,7 +24,14 @@
     } from '../components';
     import { FileSpreadsheet, Plus, Loader2, Trash2, FolderArchive, FileX } from 'lucide-svelte';
     import { cardlessRegistryService } from '../services/cardlessRegistry';
-    import { handleError, formatDate } from '../utils';
+    import {
+        handleError,
+        formatDate,
+        cardlessStatusPresentation,
+        resolveCardlessRegistryStatus,
+        type CardlessCardStatus,
+        type CardlessStatusTone,
+    } from '../utils';
     import { reasonVariant } from '../constants/appearance';
     import type { CardlessRegistry } from '../types';
     import { toast } from 'svelte-sonner';
@@ -319,6 +326,25 @@
         cardlessRegistryState.pagination.currentPage = page;
         refreshData();
     }
+
+    const TABLE_STATUS_CLASSES: Record<CardlessStatusTone, string> = {
+        rose: 'bg-rose-50 text-rose-700 border-rose-200',
+        sky: 'bg-sky-50 text-sky-700 border-sky-200',
+        emerald: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+        slate: 'bg-slate-100 text-slate-600 border-slate-200',
+    };
+
+    function rowCardStatus(row: CardlessRegistry): CardlessCardStatus | null {
+        return (
+            row.cardStatus ??
+            resolveCardlessRegistryStatus({
+                linked: !!row.person_id,
+                storedStatus: row.card_status_at_registration,
+                legacySnapshot: row.responsiva_status_at_registration,
+                liveStatus: null,
+            })
+        );
+    }
 </script>
 
 {#snippet renderPersonName(row: CardlessRegistry)}
@@ -400,15 +426,45 @@
 {/snippet}
 
 {#snippet renderResponsiva(row: CardlessRegistry)}
-    {#if !row.person_id}
+    {@const status = rowCardStatus(row)}
+    {#if !row.person_id || !status}
         <span class="text-xs text-slate-400">—</span>
-    {:else if row.responsiva_status_at_registration === null}
-        <!-- Legacy record: no snapshot stored, showing live status as fallback -->
-        {#if row.pendingResponsiva}
-            <span
-                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 whitespace-nowrap"
-                title="Estado actual (registro anterior al historial de snapshots)"
-            >
+    {:else}
+        {@const statusInfo = cardlessStatusPresentation(status)}
+        <span
+            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap {TABLE_STATUS_CLASSES[
+                statusInfo.tone
+            ]}"
+            title={row.cardStatusIsLive
+                ? 'Estado actual (registro anterior al historial de snapshots)'
+                : statusInfo.title || 'Estado al momento del registro'}
+        >
+            {#if status === 'entregada'}
+                <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="10"
+                    height="10"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="3"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg
+                >
+            {:else if status === 'en_proceso'}
+                <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width="10"
+                    height="10"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    ><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg
+                >
+            {:else if status === 'pendiente_recoger'}
                 <svg
                     xmlns="http://www.w3.org/2000/svg"
                     width="10"
@@ -426,70 +482,11 @@
                         y2="16"
                     /></svg
                 >
-                Pendiente
-                <span class="text-rose-400 text-[9px]">~</span>
-            </span>
-        {:else}
-            <span
-                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap"
-                title="Estado actual (registro anterior al historial de snapshots)"
-            >
-                <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="10"
-                    height="10"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="3"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg
-                >
-                Entregada
-                <span class="text-emerald-400 text-[9px]">~</span>
-            </span>
-        {/if}
-    {:else if row.responsiva_status_at_registration}
-        <span
-            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 whitespace-nowrap"
-            title="Estado al momento del registro"
-        >
-            <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="10"
-                height="10"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                ><circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line
-                    x1="12"
-                    y1="16"
-                    x2="12.01"
-                    y2="16"
-                /></svg
-            >
-            Pendiente
-        </span>
-    {:else}
-        <span
-            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap"
-            title="Estado al momento del registro"
-        >
-            <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="10"
-                height="10"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="3"
-                stroke-linecap="round"
-                stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg
-            >
-            Entregada
+            {/if}
+            {statusInfo.label}
+            {#if row.cardStatusIsLive}
+                <span class="text-current/50 text-[9px]">~</span>
+            {/if}
         </span>
     {/if}
 {/snippet}
@@ -774,10 +771,10 @@
                             width: '140px',
                         },
                         {
-                            key: 'responsiva_status_at_registration',
-                            label: 'Estado de responsiva',
+                            key: 'card_status_at_registration',
+                            label: 'Estado de tarjeta / responsiva',
                             render: renderResponsiva,
-                            width: '160px',
+                            width: '180px',
                         },
                     ]}
                     {mobileList}

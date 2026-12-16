@@ -160,11 +160,15 @@
                                                     class="w-4 h-4 accent-emerald-600 shrink-0"
                                                     checked={selectedKeys.includes(m.key)}
                                                     onchange={(e) => {
-                                                        const checked = (e.currentTarget as HTMLInputElement)
-                                                            .checked;
-                                                        const next = checked
+                                                        const input = e.currentTarget as HTMLInputElement;
+                                                        const next = input.checked
                                                             ? [...selectedKeys, m.key]
                                                             : selectedKeys.filter((k: string) => k !== m.key);
+                                                        if (next.length === 0) {
+                                                            input.checked = true;
+                                                            toast.error('Selecciona al menos un medio');
+                                                            return;
+                                                        }
                                                         saveField(id, field.key, next);
                                                     }}
                                                 />

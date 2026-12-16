@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
+    cardlessStatusPresentation,
     detectCardlessCardStatus,
+    resolveCardlessRegistryStatus,
     responsivaSnapshotFromStatus,
     type CardlessCardInput,
 } from '../../src/lib/utils/cardlessStatus';
@@ -94,5 +96,94 @@ describe('utils/cardlessStatus', () => {
         expect(responsivaSnapshotFromStatus('en_proceso')).toBe(true);
         expect(responsivaSnapshotFromStatus('bloqueada')).toBe(true);
         expect(responsivaSnapshotFromStatus('inactiva')).toBe(true);
+    });
+});
+
+describe('cardlessStatus / resolución de estado de un registro', () => {
+    it('devuelve null cuando la persona no está vinculada', () => {
+        expect(
+            resolveCardlessRegistryStatus({
+                linked: false,
+                storedStatus: 'entregada',
+                liveStatus: 'entregada',
+            }),
+        ).toBeNull();
+    });
+
+    it('prioriza el estado explícito guardado sobre el snapshot legacy y el estado en vivo', () => {
+        expect(
+            resolveCardlessRegistryStatus({
+                linked: true,
+                storedStatus: 'sin_tarjeta',
+                legacySnapshot: false,
+                liveStatus: 'entregada',
+            }),
+        ).toBe('sin_tarjeta');
+    });
+
+    it('ignora un estado guardado inválido y usa el siguiente criterio disponible', () => {
+        expect(
+            resolveCardlessRegistryStatus({
+                linked: true,
+                storedStatus: 'valor-desconocido',
+                legacySnapshot: true,
+            }),
+        ).toBe('pendiente_recoger');
+    });
+
+    it('interpreta el snapshot booleano histórico como pendiente o entregada', () => {
+        expect(
+            resolveCardlessRegistryStatus({ linked: true, legacySnapshot: true }),
+        ).toBe('pendiente_recoger');
+        expect(
+            resolveCardlessRegistryStatus({ linked: true, legacySnapshot: false }),
+        ).toBe('entregada');
+    });
+
+    it('usa el estado en vivo para registros legacy sin snapshot', () => {
+        expect(
+            resolveCardlessRegistryStatus({ linked: true, liveStatus: 'en_proceso' }),
+        ).toBe('en_proceso');
+        expect(
+            resolveCardlessRegistryStatus({ linked: true, liveStatus: 'sin_tarjeta' }),
+        ).toBe('sin_tarjeta');
+    });
+
+    it('no marca entregada a una persona vinculada sin tarjetas ni snapshot', () => {
+        expect(resolveCardlessRegistryStatus({ linked: true })).toBe('sin_tarjeta');
+    });
+});
+
+describe('cardlessStatus / presentación para UI y exportaciones', () => {
+    it('presenta cada estado con la etiqueta y tono correspondientes', () => {
+        expect(cardlessStatusPresentation('sin_tarjeta')).toMatchObject({
+            label: 'Sin tarjeta del medio',
+            tone: 'slate',
+        });
+        expect(cardlessStatusPresentation('en_proceso')).toMatchObject({
+            label: 'En proceso',
+            tone: 'sky',
+        });
+        expect(cardlessStatusPresentation('pendiente_recoger')).toMatchObject({
+            label: 'Pendiente de recoger',
+            tone: 'rose',
+        });
+        expect(cardlessStatusPresentation('entregada')).toMatchObject({
+            label: 'Entregada',
+            tone: 'emerald',
+        });
+        expect(cardlessStatusPresentation('bloqueada')).toMatchObject({
+            label: 'Bloqueada',
+            tone: 'rose',
+        });
+        expect(cardlessStatusPresentation('inactiva')).toMatchObject({
+            label: 'Inactiva',
+            tone: 'slate',
+        });
+    });
+
+    it('presenta un guion cuando no hay estado', () => {
+        expect(cardlessStatusPresentation(null).label).toBe('—');
+        expect(cardlessStatusPresentation(undefined).tone).toBe('slate');
     });
 });

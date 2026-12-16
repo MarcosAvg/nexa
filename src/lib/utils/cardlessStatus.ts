@@ -15,10 +15,33 @@ export type CardlessCardInput = {
     requires_responsiva?: boolean | null;
 };
 
-export type CardlessCardStatus =
-    'sin_tarjeta' | 'bloqueada' | 'inactiva' | 'en_proceso' | 'pendiente_recoger' | 'entregada';
+export const CARDLESS_CARD_STATUSES = [
+    'sin_tarjeta',
+    'en_proceso',
+    'pendiente_recoger',
+    'entregada',
+    'bloqueada',
+    'inactiva',
+] as const;
+
+export type CardlessCardStatus = (typeof CARDLESS_CARD_STATUSES)[number];
+
+export type CardlessStatusTone = 'rose' | 'sky' | 'emerald' | 'slate';
+
+export type CardlessStatusPresentation = {
+    label: string;
+    tone: CardlessStatusTone;
+    title: string;
+};
 
 type ActiveCardStatus = Extract<CardlessCardStatus, 'en_proceso' | 'pendiente_recoger' | 'entregada'>;
+
+export function isCardlessCardStatus(value: unknown): value is CardlessCardStatus {
+    return (
+        typeof value === 'string' &&
+        (CARDLESS_CARD_STATUSES as readonly string[]).includes(value)
+    );
+}
 
 function classifyActiveCard(card: CardlessCardInput): ActiveCardStatus {
     if (card.programming_status !== 'done') return 'en_proceso';
@@ -61,4 +84,80 @@ export function responsivaSnapshotFromStatus(status: CardlessCardStatus): boolea
     if (status === 'sin_tarjeta') return null;
     if (status === 'entregada') return false;
     return true;
+}
+
+export type CardlessRegistryStatusResolution = {
+    linked: boolean;
+    /** Estado explícito guardado en `card_status_at_registration`. */
+    storedStatus?: string | null;
+    /** Snapshot booleano histórico (`responsiva_status_at_registration`). */
+    legacySnapshot?: boolean | null;
+    /** Estado en vivo calculado por el servicio para registros legacy. */
+    liveStatus?: CardlessCardStatus | null;
+};
+
+/**
+ * Resuelve el estado que debe mostrarse para un registro del módulo.
+ *
+ * Prioridad:
+ *  1. Estado explícito guardado (registros nuevos).
+ *  2. Snapshot booleano histórico (true = no entregada, false = entregada).
+ *  3. Estado en vivo (registros legacy sin snapshot).
+ *  4. Sin tarjeta del medio configurado (nunca "entregada" por descarte).
+ */
+export function resolveCardlessRegistryStatus({
+    linked,
+    storedStatus,
+    legacySnapshot,
+    liveStatus,
+}: CardlessRegistryStatusResolution): CardlessCardStatus | null {
+    if (!linked) return null;
+    if (isCardlessCardStatus(storedStatus)) return storedStatus;
+    if (legacySnapshot === true) return 'pendiente_recoger';
+    if (legacySnapshot === false) return 'entregada';
+    if (liveStatus) return liveStatus;
+    return 'sin_tarjeta';
+}
+
+const STATUS_PRESENTATION: Record<CardlessCardStatus, CardlessStatusPresentation> = {
+    sin_tarjeta: {
+        label: 'Sin tarjeta del medio',
+        tone: 'slate',
+        title: 'La persona no tiene tarjeta del medio configurado',
+    },
+    en_proceso: {
+        label: 'En proceso',
+        tone: 'sky',
+        title: 'Tarjeta en proceso',
+    },
+    pendiente_recoger: {
+        label: 'Pendiente de recoger',
+        tone: 'rose',
+        title: 'Tarjeta pendiente de recoger',
+    },
+    entregada: {
+        label: 'Entregada',
+        tone: 'emerald',
+        title: 'Tarjeta entregada',
+    },
+    bloqueada: {
+        label: 'Bloqueada',
+        tone: 'rose',
+        title: 'Tarjeta bloqueada',
+    },
+    inactiva: {
+        label: 'Inactiva',
+        tone: 'slate',
+        title: 'Tarjeta inactiva',
+    },
+};
+
+/** Etiqueta y tono compartidos por tabla, formulario y exportaciones. */
+export function cardlessStatusPresentation(
+    status: CardlessCardStatus | null | undefined,
+): CardlessStatusPresentation {
+    if (!status) {
+        return { label: '—', tone: 'slate', title: '' };
+    }
+    return STATUS_PRESENTATION[status];
 }

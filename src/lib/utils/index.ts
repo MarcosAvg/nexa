@@ -37,8 +37,19 @@ export { catalogCache } from './catalogCache';
 export { generateLegalHash } from './crypto';
 export { mediaTypeVariant, mediaTypeDotClass, mediaTypeRgb } from './mediaTypeAppearance';
 export { resolveMediaTypeIds, isMediaAllowed } from './mediaKeys';
-export { detectCardlessCardStatus, responsivaSnapshotFromStatus } from './cardlessStatus';
-export type { CardlessCardInput, CardlessCardStatus } from './cardlessStatus';
+export {
+    cardlessStatusPresentation,
+    detectCardlessCardStatus,
+    isCardlessCardStatus,
+    resolveCardlessRegistryStatus,
+    responsivaSnapshotFromStatus,
+} from './cardlessStatus';
+export type {
+    CardlessCardInput,
+    CardlessCardStatus,
+    CardlessStatusPresentation,
+    CardlessStatusTone,
+} from './cardlessStatus';
 export { personnelActions } from './personnelActions';
 export { initGlobalRealtime, destroyGlobalRealtime } from './realtime';
 export { createSimpleDebounce } from './search.svelte';
