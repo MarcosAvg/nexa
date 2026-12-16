@@ -958,7 +958,6 @@
                         disabled={!edificio}
                         class={errors.floor ? 'border-red-500 ring-red-200' : ''}
                         onchange={(v) => (pisoBase = String(v))}
-                        inline
                     />
                 </FormField>
             </div>

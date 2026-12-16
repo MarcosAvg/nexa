@@ -16,9 +16,10 @@
      *   abierto al marcar y el trigger resume la selección.
      *
      * Modo de despliegue:
-     * - `overlay` (por defecto en desktop): lista flotante `absolute`.
-     * - `inline`: la lista se expande en flujo (empuja el contenido). Se usa en
-     *   móvil y dentro de modales para evitar recortes (`overflow-y-auto`).
+     * - `overlay` (por defecto en desktop): lista flotante `fixed` anclada al
+     *   trigger y montada en `document.body`, por encima de modales y sin ser
+     *   recortada por contenedores con `overflow`.
+     * - `inline` (o móvil): la lista se expande en flujo (empuja el contenido).
      *
      * @example
      * <Combobox bind:value={dep} options={deps} placeholder="Todas" />
@@ -47,7 +48,7 @@
         onchange?: (value: string | number) => void;
         /** Callback al cambiar la selección (modo múltiple). */
         onchangeMulti?: (values: (string | number)[]) => void;
-        /** Fuerza la lista en flujo (sin overlay). Ideal en modales. */
+        /** Fuerza la lista en flujo (sin overlay). */
         inline?: boolean;
     };
 
@@ -80,7 +81,10 @@
     let query = $state('');
     let activeIndex = $state(0);
     let container: HTMLDivElement | undefined = $state();
+    let triggerEl: HTMLButtonElement | undefined = $state();
+    let menuEl: HTMLDivElement | undefined = $state();
     let searchInput: HTMLInputElement | undefined = $state();
+    let menuPos = $state({ top: 0, left: 0, width: 0 });
 
     let filtered = $derived.by(() => {
         const q = normalizeSearch(query);
@@ -121,6 +125,10 @@
     function open() {
         if (disabled) return;
         isOpen = true;
+        if (useOverlay && triggerEl) {
+            const rect = triggerEl.getBoundingClientRect();
+            menuPos = { top: rect.bottom + 8, left: rect.left, width: rect.width };
+        }
         query = '';
         activeIndex = multiple
             ? 0
@@ -205,11 +213,68 @@
     }
 
     function handleWindowClick(e: MouseEvent) {
-        if (isOpen && container && !container.contains(e.target as Node)) close();
+        const target = e.target as Node;
+        if (isOpen && container && !container.contains(target) && !menuEl?.contains(target)) {
+            close();
+        }
+    }
+
+    /** Monta el menú en `document.body` para evitar recortes por `overflow`. */
+    function portal(node: HTMLDivElement, enabled: boolean) {
+        if (enabled) document.body.appendChild(node);
+        return {
+            update(next: boolean) {
+                if (next && node.parentElement !== document.body) {
+                    document.body.appendChild(node);
+                } else if (!next && container && node.parentElement === document.body) {
+                    // eslint-disable-next-line svelte/no-dom-manipulating -- acción portal de Svelte
+                    container.appendChild(node);
+                }
+            },
+            destroy() {
+                node.remove();
+            },
+        };
+    }
+
+    /** Ancla la lista flotante al trigger y la voltea si no cabe debajo. */
+    function updateMenuPosition() {
+        if (!useOverlay || !isOpen || !triggerEl) return;
+        const rect = triggerEl.getBoundingClientRect();
+        const gap = 8;
+        let top = rect.bottom + gap;
+        if (menuEl) {
+            const menuHeight = menuEl.getBoundingClientRect().height;
+            const spaceBelow = window.innerHeight - rect.bottom - gap;
+            const spaceAbove = rect.top - gap;
+            if (menuHeight > spaceBelow && spaceAbove > spaceBelow) {
+                top = Math.max(gap, rect.top - gap - menuHeight);
+            }
+        }
+        menuPos = { top, left: rect.left, width: rect.width };
     }
 
     $effect(() => {
         if (isOpen) tick().then(() => searchInput?.focus());
+    });
+
+    $effect(() => {
+        if (isOpen && useOverlay) {
+            // Recalcula también cuando cambia el alto de la lista filtrada.
+            void filtered.length;
+            tick().then(updateMenuPosition);
+        }
+    });
+
+    $effect(() => {
+        if (!isOpen || !useOverlay) return;
+        const onViewportChange = () => updateMenuPosition();
+        window.addEventListener('scroll', onViewportChange, true);
+        window.addEventListener('resize', onViewportChange);
+        return () => {
+            window.removeEventListener('scroll', onViewportChange, true);
+            window.removeEventListener('resize', onViewportChange);
+        };
     });
 </script>
 
@@ -217,6 +282,7 @@
 
 <div bind:this={container} class="relative w-full">
     <button
+        bind:this={triggerEl}
         type="button"
         {id}
         {disabled}
@@ -242,10 +308,15 @@
 
     {#if isOpen}
         <div
+            bind:this={menuEl}
+            use:portal={useOverlay}
             id={menuId}
             class="{useOverlay
-                ? 'absolute z-50 mt-2 w-full'
+                ? 'fixed z-[200]'
                 : 'mt-2 w-full'} bg-white rounded-xl border border-slate-200 shadow-xl shadow-slate-200/50 overflow-hidden"
+            style={useOverlay
+                ? `top: ${menuPos.top}px; left: ${menuPos.left}px; width: ${menuPos.width}px;`
+                : undefined}
             role="listbox"
             aria-multiselectable={multiple}
             aria-label={placeholder}

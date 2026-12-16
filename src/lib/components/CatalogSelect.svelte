@@ -43,4 +43,4 @@
     }
 </script>
 
-<Combobox {id} {value} {options} {placeholder} {disabled} class={className} onchange={handleChange} inline />
+<Combobox {id} {value} {options} {placeholder} {disabled} class={className} onchange={handleChange} />

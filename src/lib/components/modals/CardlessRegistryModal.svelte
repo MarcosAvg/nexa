@@ -490,7 +490,6 @@
                         placeholder="Seleccionar dependencia"
                         disabled={!!selectedPerson}
                         onchange={(v) => (manualDependency = String(v))}
-                        inline
                     />
                 </div>
             </div>
@@ -638,7 +637,6 @@
                     placeholder="Seleccionar edificio"
                     disabled={!!selectedPerson}
                     onchange={(v) => (manualBuilding = String(v))}
-                    inline
                 />
             </div>
             <div>
@@ -652,7 +650,6 @@
                     placeholder="Seleccionar piso"
                     disabled={!manualBuilding || !!selectedPerson}
                     onchange={(v) => (manualFloor = String(v))}
-                    inline
                 />
             </div>
         </div>
@@ -669,7 +666,6 @@
                     options={reasons}
                     placeholder="Seleccionar motivo"
                     onchange={(v) => (selectedReason = String(v))}
-                    inline
                 />
             </div>
             <div>
