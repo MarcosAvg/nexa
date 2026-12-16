@@ -77,5 +77,11 @@ export {
 
 export { updateWithLock, fetchCurrentVersion } from './optimisticLock';
 
+export {
+    PASSWORD_MIN_LENGTH,
+    PASSWORD_MAX_BYTES,
+    validateNewPassword,
+} from './password';
+
 export { computePersonStatus } from './personStatus';
 export type { StatusCardInput } from './personStatus';

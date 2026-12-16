@@ -32,6 +32,24 @@ export const profileService = {
             return data;
         }, 'Invite User');
     },
+    /**
+     * Restablece la contraseña de un usuario vía Edge Function
+     * `set-user-password` (solo admins activos). La contraseña no se guarda ni
+     * se registra en auditoría.
+     */
+    async resetPassword(userId: string, password: string) {
+        return withErrorHandling(async () => {
+            const { data, error } = await supabase.functions.invoke('set-user-password', {
+                body: { user_id: userId, password },
+            });
+            if (error) throw error;
+            if (data && (data as any).error) throw new Error((data as any).error);
+            await HistoryService.log('SYSTEM', userId, 'RESET_PASSWORD', {
+                message: 'Contraseña restablecida por administrador',
+                entityName: `Usuario (${userId.slice(0, 8)}...)`,
+            });
+        }, 'Reset Password');
+    },
     async setActive(userId: string, active: boolean) {
         return withErrorHandling(async () => {
             const { error } = await supabase.rpc('set_user_active', {

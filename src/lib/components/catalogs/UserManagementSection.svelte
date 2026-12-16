@@ -15,8 +15,8 @@
     import FilterSelect from '../FilterSelect.svelte';
     import Modal from '../Modal.svelte';
     import Button from '../Button.svelte';
-    import { Shield, Power } from 'lucide-svelte';
-    import { normalizeSearch } from '../../utils';
+    import { Shield, Power, KeyRound } from 'lucide-svelte';
+    import { normalizeSearch, validateNewPassword, PASSWORD_MIN_LENGTH } from '../../utils';
     import { confirm } from '../../utils/confirmModal.svelte';
 
     /**
@@ -110,6 +110,13 @@
     let inviteRole = $state('viewer');
     let isInviting = $state(false);
 
+    // Restablecer contraseña
+    let isResetOpen = $state(false);
+    let resetTarget = $state<any>(null);
+    let newPassword = $state('');
+    let confirmPassword = $state('');
+    let isResetting = $state(false);
+
     /** ¿El usuario editado es el último admin? Entonces no se puede degradar. */
     let editingIsLastAdmin = $derived.by(() => {
         if (!editingId) return false;
@@ -173,6 +180,52 @@
         } finally {
             isInviting = false;
         }
+    }
+
+    function openResetModal(user: any) {
+        resetTarget = user;
+        newPassword = '';
+        confirmPassword = '';
+        isResetOpen = true;
+    }
+
+    function clearResetForm() {
+        resetTarget = null;
+        newPassword = '';
+        confirmPassword = '';
+    }
+
+    async function handleResetPassword() {
+        if (!resetTarget) return;
+
+        const validationError = validateNewPassword(newPassword, confirmPassword);
+        if (validationError) {
+            toast.error(validationError);
+            return;
+        }
+
+        const target = resetTarget;
+        const password = newPassword;
+        confirm.open({
+            title: `¿Restablecer contraseña de ${target.full_name || target.email}?`,
+            description:
+                'La contraseña anterior dejará de funcionar. La nueva contraseña será definitiva y no se podrá consultar después.',
+            variant: 'warning',
+            confirmText: 'Restablecer',
+            onConfirm: async () => {
+                isResetting = true;
+                try {
+                    await profileService.resetPassword(String(target.id), password);
+                    isResetOpen = false;
+                    clearResetForm();
+                    toast.success('Contraseña restablecida correctamente');
+                } catch (e) {
+                    handleError(e, 'Restablecer Contraseña');
+                } finally {
+                    isResetting = false;
+                }
+            },
+        });
     }
 
     async function saveUser() {
@@ -289,6 +342,13 @@
                         onclick={() => openUserModal(row)}
                     />
                     <IconButton
+                        icon={KeyRound}
+                        label="Restablecer contraseña"
+                        tone="amber"
+                        size="sm"
+                        onclick={() => openResetModal(row)}
+                    />
+                    <IconButton
                         icon={Power}
                         label={isUserActive(row) ? 'Desactivar usuario' : 'Activar usuario'}
                         tone={isUserActive(row) ? 'rose' : 'emerald'}
@@ -309,6 +369,11 @@
         sheetSubtitle={(r: any) => r.email}
         actions={(r: any) => [
             { label: 'Permisos', tone: 'blue' as const, onAction: () => openUserModal(r) },
+            {
+                label: 'Restablecer contraseña',
+                tone: 'amber' as const,
+                onAction: () => openResetModal(r),
+            },
             isUserActive(r)
                 ? { label: 'Desactivar', tone: 'rose' as const, onAction: () => toggleActive(r) }
                 : { label: 'Activar', tone: 'emerald' as const, onAction: () => toggleActive(r) },
@@ -353,13 +418,22 @@
                 {:else}
                     <Badge variant="slate" class="bg-slate-100 text-slate-600 border-slate-200">Visor</Badge>
                 {/if}
-                <IconButton
-                    icon={Shield}
-                    label="Cambiar permisos"
-                    tone="blue"
-                    size="sm"
-                    onclick={() => openUserModal(r)}
-                />
+                <div class="flex gap-1">
+                    <IconButton
+                        icon={Shield}
+                        label="Cambiar permisos"
+                        tone="blue"
+                        size="sm"
+                        onclick={() => openUserModal(r)}
+                    />
+                    <IconButton
+                        icon={KeyRound}
+                        label="Restablecer contraseña"
+                        tone="amber"
+                        size="sm"
+                        onclick={() => openResetModal(r)}
+                    />
+                </div>
             </div>
         {/snippet}
     </DataList>
@@ -454,5 +528,58 @@
     {#snippet footer()}
         <Button variant="secondary" onclick={() => (isInviteOpen = false)}>Cancelar</Button>
         <Button variant="primary" onclick={handleInvite} loading={isInviting}>Enviar invitación</Button>
+    {/snippet}
+</Modal>
+
+<!-- Reset Password Modal -->
+<Modal
+    bind:isOpen={isResetOpen}
+    title="Restablecer Contraseña"
+    description="Asigna una contraseña nueva y definitiva al usuario."
+    onclose={clearResetForm}
+>
+    <div class="space-y-4">
+        <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+            <p class="text-sm font-bold text-slate-900">
+                {resetTarget?.full_name || 'Sin nombre'}
+            </p>
+            <p class="text-xs text-slate-500 break-all">{resetTarget?.email}</p>
+        </div>
+        <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-800">
+            La contraseña anterior dejará de funcionar inmediatamente. La nueva contraseña será
+            definitiva y no se podrá consultar después.
+        </div>
+        <div>
+            <label for="reset-password" class="block text-sm font-medium text-slate-700 mb-1">
+                Nueva Contraseña <span class="text-rose-500">*</span>
+            </label>
+            <Input
+                id="reset-password"
+                type="password"
+                autocomplete="new-password"
+                minlength={PASSWORD_MIN_LENGTH}
+                placeholder="Mínimo 8 caracteres"
+                bind:value={newPassword}
+            />
+        </div>
+        <div>
+            <label for="reset-password-confirm" class="block text-sm font-medium text-slate-700 mb-1">
+                Confirmar Contraseña <span class="text-rose-500">*</span>
+            </label>
+            <Input
+                id="reset-password-confirm"
+                type="password"
+                autocomplete="new-password"
+                minlength={PASSWORD_MIN_LENGTH}
+                placeholder="Repite la contraseña"
+                bind:value={confirmPassword}
+            />
+        </div>
+    </div>
+    {#snippet footer()}
+        <Button variant="secondary" onclick={() => (isResetOpen = false)}>Cancelar</Button>
+        <Button variant="primary" onclick={handleResetPassword} loading={isResetting}>
+            Restablecer contraseña
+        </Button>
     {/snippet}
 </Modal>

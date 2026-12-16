@@ -21,6 +21,7 @@ export const ACTION_NAMES: Record<string, string> = {
     APPLY_MODIFICATION: 'Modificación Aprobada',
     REJECT_MODIFICATION: 'Modificación Rechazada',
     UPDATE_ROLE: 'Cambio de Rol',
+    RESET_PASSWORD: 'Restablecimiento de Contraseña',
     REPLACE_OLD: 'Baja por Reposición',
     DELETE_TICKET_CASCADE: 'Eliminación en Cascada',
     CREATE_CATALOG: 'Catálogo Creado',
@@ -58,6 +59,7 @@ export const FILTERED_ACTIONS: [string, string][] = [
     ['CANCEL', 'Cancelación'],
     ['REJECT', 'Rechazo de tiquet'],
     ['UPDATE_ROLE', 'Cambio de Rol'],
+    ['RESET_PASSWORD', 'Restablecimiento de Contraseña'],
     ['REJECT_ALTA', 'Alta Rechazada'],
 ];
 
@@ -84,6 +86,7 @@ export const ACTION_COLORS: Record<string, string> = {
     APPLY_MODIFICATION: 'emerald',
     REJECT_MODIFICATION: 'rose',
     UPDATE_ROLE: 'blue',
+    RESET_PASSWORD: 'blue',
     REPLACE_OLD: 'rose',
     DELETE_TICKET_CASCADE: 'orange',
     CREATE_CATALOG: 'emerald',
