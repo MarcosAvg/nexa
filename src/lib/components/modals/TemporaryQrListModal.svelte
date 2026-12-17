@@ -1,7 +1,6 @@
 <script lang="ts">
     import Modal from '../Modal.svelte';
     import Button from '../Button.svelte';
-    import Badge from '../Badge.svelte';
     import { Ban, RefreshCw, X } from 'lucide-svelte';
     import { toast } from 'svelte-sonner';
 
@@ -42,31 +41,24 @@
     function handleRevoke(qr: TemporaryAccessQr) {
         confirm.open({
             title: 'Revocar QR temporal',
-            description: `¿Revocar el QR de ${qr.personName || 'la persona'}? El código dejará de ser válido para registrar accesos.`,
+            description: `¿Revocar y eliminar el QR de ${qr.personName || 'la persona'}? El código dejará de ser válido y se podrá generar uno nuevo.`,
             variant: 'danger',
             confirmText: 'Revocar',
             onConfirm: async () => {
-                const updated = await temporaryAccessQrService.revoke(qr);
-                if (!updated) return;
-                toast.success('QR temporal revocado');
+                const removed = await temporaryAccessQrService.revoke(qr);
+                if (!removed) return;
+                toast.success('QR temporal revocado y eliminado');
                 await load();
                 onChanged?.();
             },
         });
-    }
-
-    function reasonLabel(reason: string | null): string {
-        if (reason === 'card_assigned') return 'Tarjeta asignada/reemplazada';
-        if (reason === 'person_inactive') return 'Persona inactiva';
-        if (reason === 'manual') return 'Manual';
-        return reason || '';
     }
 </script>
 
 <Modal
     bind:isOpen
     title="QR temporales"
-    description="Consulta los QR de acceso temporal y revoca los que ya no deban utilizarse."
+    description="Consulta los QR de acceso temporal vigentes y revoca los que ya no deban utilizarse."
     size="lg"
 >
     <div class="space-y-3">
@@ -78,7 +70,7 @@
             <div
                 class="rounded-xl border border-dashed border-slate-200 p-8 text-center text-sm text-slate-400"
             >
-                No hay QRs temporales generados.
+                No hay QRs temporales vigentes.
             </div>
         {:else}
             <div class="space-y-2 max-h-[60vh] overflow-y-auto pr-1">
@@ -94,31 +86,24 @@
                                 {#if qr.employeeNo}
                                     <span class="text-xs text-slate-500"># {qr.employeeNo}</span>
                                 {/if}
-                                <Badge variant={qr.status === 'active' ? 'emerald' : 'rose'}>
-                                    {qr.status === 'active' ? 'Vigente' : 'Revocado'}
-                                </Badge>
                             </div>
                             <p class="text-xs text-slate-600 mt-1">
                                 {qr.mediaTypeName || 'Medio'} · {qr.reason}
                             </p>
                             <p class="text-[11px] text-slate-400 mt-0.5">
                                 Generado {new Date(qr.created_at).toLocaleString('es-MX')}
-                                {#if qr.status === 'revoked' && qr.revoked_at}
-                                    · Revocado {new Date(qr.revoked_at).toLocaleString('es-MX')}
-                                    ({reasonLabel(qr.revoked_reason)})
-                                {/if}
+                                {#if qr.createdByName}
+                                    · {qr.createdByName}{/if}
                             </p>
                         </div>
-                        {#if qr.status === 'active'}
-                            <Button
-                                variant="soft-rose"
-                                size="sm"
-                                disabled={!networkStore.isOnline}
-                                onclick={() => handleRevoke(qr)}
-                            >
-                                <Ban size={15} class="mr-1.5" /> Revocar
-                            </Button>
-                        {/if}
+                        <Button
+                            variant="soft-rose"
+                            size="sm"
+                            disabled={!networkStore.isOnline}
+                            onclick={() => handleRevoke(qr)}
+                        >
+                            <Ban size={15} class="mr-1.5" /> Revocar
+                        </Button>
                     </div>
                 {/each}
             </div>

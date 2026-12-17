@@ -23,18 +23,10 @@
         ConfirmationModal,
         PageSizeControl,
         QrScannerModal,
+        QrCameraPanel,
         TemporaryQrListModal,
     } from '../components';
-    import {
-        FileSpreadsheet,
-        Plus,
-        Loader2,
-        Trash2,
-        FolderArchive,
-        FileX,
-        ScanLine,
-        QrCode,
-    } from 'lucide-svelte';
+    import { FileSpreadsheet, Plus, Loader2, Trash2, FolderArchive, FileX, QrCode } from 'lucide-svelte';
     import { cardlessRegistryService } from '../services/cardlessRegistry';
     import {
         handleError,
@@ -205,8 +197,8 @@
         refreshData();
     }
 
-    function openScanner() {
-        initialQrToken = null;
+    function handleQrDetected(token: string) {
+        initialQrToken = token;
         isScannerOpen = true;
     }
 
@@ -684,16 +676,6 @@
         {#snippet actions()}
             <PermissionGuard allowedRoles={['admin', 'operator']}>
                 <Button
-                    variant="soft-blue"
-                    class="flex items-center gap-2 h-10 px-4"
-                    onclick={openScanner}
-                    disabled={!networkStore.isOnline}
-                    title="Escanear QR temporal"
-                >
-                    <ScanLine size={18} class="mr-1.5" />
-                    Escanear QR
-                </Button>
-                <Button
                     variant="outline"
                     class="flex items-center gap-2 h-10 px-4"
                     onclick={() => (isQrListOpen = true)}
@@ -741,6 +723,13 @@
             </PermissionGuard>
         {/snippet}
     </SectionHeader>
+
+    <PermissionGuard allowedRoles={['admin', 'operator']}>
+        <QrCameraPanel
+            paused={isScannerOpen || isQrListOpen || isModalOpen || isConfirmDeleteOpen}
+            onDetected={handleQrDetected}
+        />
+    </PermissionGuard>
 
     {#if userState.isAdmin && selectedRegistries.length > 0}
         <div

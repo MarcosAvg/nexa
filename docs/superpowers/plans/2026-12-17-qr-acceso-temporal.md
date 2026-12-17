@@ -13,6 +13,9 @@
 - [x] 7. Modal de lista global con revocación manual en Sin tarjeta.
 - [x] 8. Integración en `PersonDetailsPanel.svelte` y `RegistroSinTarjetaView.svelte` (incluye token por URL).
 - [x] 9. Verificación: `npm run test:unit`, `npm run check`, `npm run build`.
+- [x] 10. Ajustes: cámara visible y persistente en Sin tarjeta, corrección de
+  `dependency_id`/IDs en el registro por QR, un solo QR por persona con eliminación
+  al revocar (`20261217000002_temporary_access_qr_single.sql`).
 
 ## Nota de despliegue
 

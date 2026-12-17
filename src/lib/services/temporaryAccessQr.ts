@@ -6,6 +6,7 @@ import { cardlessRegistryService } from './cardlessRegistry';
 import { generateQrToken, validateQrScan, buildQrRegistryPayload } from '../utils/qrAccess';
 import { networkStore } from '../stores/network.svelte';
 import { moduleState } from '../stores/module.svelte';
+import { catalogState } from '../stores/catalogs.svelte';
 import type { CardlessRegistry, Person, TemporaryAccessQr } from '../types';
 
 const SELECT_WITH_RELATIONS = `
@@ -31,12 +32,8 @@ function mapQr(row: any): TemporaryAccessQr {
         person_id: row.person_id,
         media_type_id: row.media_type_id,
         reason: row.reason,
-        status: row.status === 'revoked' ? 'revoked' : 'active',
         created_by: row.created_by ?? null,
         created_at: row.created_at,
-        revoked_by: row.revoked_by ?? null,
-        revoked_at: row.revoked_at ?? null,
-        revoked_reason: row.revoked_reason ?? null,
         personName: person ? `${person.first_name} ${person.last_name}` : undefined,
         employeeNo: person?.employee_no ?? null,
         personStatus: person?.status ?? null,
@@ -60,8 +57,16 @@ async function currentUserId(): Promise<string> {
     return user.id;
 }
 
+function resolveCatalogId(items: { id: string | number; name: string }[], name?: string | null) {
+    if (!name || name === 'N/A') return null;
+    const found = items.find((item) => item.name === name);
+    if (!found) return null;
+    const n = Number(found.id);
+    return Number.isFinite(n) ? n : null;
+}
+
 export const temporaryAccessQrService = {
-    /** Crea un QR temporal vigente para una persona y un medio de acceso. */
+    /** Crea el único QR vigente de la persona para un medio de acceso. */
     async create(data: {
         person_id: string;
         media_type_id: string;
@@ -73,6 +78,17 @@ export const temporaryAccessQrService = {
                     throw new Error('Sin conexión a internet');
                 }
                 const userId = await currentUserId();
+
+                const { data: existing, error: existingError } = await supabase
+                    .from('temporary_access_qrs')
+                    .select('id')
+                    .eq('person_id', data.person_id)
+                    .maybeSingle();
+                if (existingError) throw existingError;
+                if (existing) {
+                    throw new Error('La persona ya tiene un QR vigente. Revócalo antes de generar otro.');
+                }
+
                 const token = generateQrToken();
                 const { data: result, error } = await supabase
                     .from('temporary_access_qrs')
@@ -154,43 +170,29 @@ export const temporaryAccessQrService = {
         );
     },
 
+    /** Revoca eliminando el QR; después se puede generar uno nuevo. */
     async revoke(
         qr: Pick<TemporaryAccessQr, 'id' | 'person_id' | 'personName'>,
-        reason: string = 'manual',
     ): Promise<TemporaryAccessQr | null> {
         return withErrorHandlingSafe(
             async () => {
                 if (!networkStore.isOnline) {
                     throw new Error('Sin conexión a internet');
                 }
-                const userId = await currentUserId();
-                const { data: result, error } = await supabase
-                    .from('temporary_access_qrs')
-                    .update({
-                        status: 'revoked',
-                        revoked_by: userId,
-                        revoked_at: new Date().toISOString(),
-                        revoked_reason: reason,
-                    })
-                    .eq('id', qr.id)
-                    .eq('status', 'active')
-                    .select(SELECT_WITH_RELATIONS)
-                    .maybeSingle();
+                const { error } = await supabase.from('temporary_access_qrs').delete().eq('id', qr.id);
                 if (error) throw error;
-                if (!result) return null;
-                const mapped = mapQr(result);
 
                 try {
                     await HistoryService.log('PERSONNEL', qr.person_id, 'REVOKE_TEMPORARY_QR', {
-                        message: 'QR temporal revocado manualmente',
-                        entityName: mapped.personName ?? qr.personName ?? 'Personal',
+                        message: 'QR temporal revocado y eliminado',
+                        entityName: qr.personName ?? 'Personal',
                         qr_id: qr.id,
                     });
                 } catch {
                     // no bloquear la revocación
                 }
 
-                return mapped;
+                return qr as TemporaryAccessQr;
             },
             'Revocar QR temporal',
             null,
@@ -199,7 +201,7 @@ export const temporaryAccessQrService = {
 
     /**
      * Resuelve un token escaneado: obtiene el QR, la persona y el bloqueo (si
-     * existe). Devuelve null si el token no corresponde a ningún QR.
+     * existe). Devuelve null si el token no corresponde a ningún QR vigente.
      */
     async resolveToken(token: string): Promise<QrScanResolution | null> {
         return withErrorHandlingSafe(
@@ -214,7 +216,7 @@ export const temporaryAccessQrService = {
                     qr,
                     person,
                     blockReason: validateQrScan({
-                        qrStatus: qr.status,
+                        qrStatus: 'active',
                         personStatus: person.status_raw,
                     }),
                 };
@@ -232,7 +234,7 @@ export const temporaryAccessQrService = {
                 // o la persona pudo cambiar de estado después de la vista previa.
                 const freshQr = await temporaryAccessQrService.fetchByToken(qr.token);
                 if (!freshQr) {
-                    throw new Error('El QR temporal ya no existe.');
+                    throw new Error('El QR temporal ya no existe o fue revocado.');
                 }
                 const freshPerson = await personnelService.fetchById(freshQr.person_id);
                 if (!freshPerson) {
@@ -240,20 +242,28 @@ export const temporaryAccessQrService = {
                 }
 
                 const blockReason = validateQrScan({
-                    qrStatus: freshQr.status,
+                    qrStatus: 'active',
                     personStatus: freshPerson.status_raw,
                 });
-                if (blockReason === 'revoked') {
-                    throw new Error('Este QR temporal está revocado y ya no puede utilizarse.');
-                }
                 if (blockReason === 'person_inactive') {
                     throw new Error('La persona no está activa; no se puede registrar el acceso.');
                 }
 
+                // Respaldo: si el mapeo no trajo IDs, resolver por nombre contra catálogos.
+                const personForPayload: Person = {
+                    ...freshPerson,
+                    building_id:
+                        freshPerson.building_id ??
+                        resolveCatalogId(catalogState.buildings, freshPerson.building),
+                    dependency_id:
+                        freshPerson.dependency_id ??
+                        resolveCatalogId(catalogState.dependencies, freshPerson.dependency),
+                };
+
                 const configuredMediaKeys = moduleState.moduleMediaKeys('registro_sin_tarjeta');
                 const payload = buildQrRegistryPayload({
                     qr: freshQr,
-                    person: freshPerson,
+                    person: personForPayload,
                     configuredMediaKeys,
                 });
                 return cardlessRegistryService.create(payload);

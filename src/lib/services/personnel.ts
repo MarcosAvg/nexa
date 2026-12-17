@@ -91,6 +91,12 @@ function toCardsShape(media: any[] | null | undefined): Card[] {
     }));
 }
 
+function normalizeCatalogId(value: string | number | null | undefined): number | null {
+    if (value === null || value === undefined || value === '') return null;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+}
+
 const mapPersonRecord = (p: PersonnelRow): Person => {
     const allCards = toCardsShape((p as any).access_media);
     const access = deriveAccessFromAssignments((p as any).access_assignments);
@@ -108,8 +114,9 @@ const mapPersonRecord = (p: PersonnelRow): Person => {
         position: p.position,
         floor: p.floor,
         building: p.building_name || p.buildings?.name || 'N/A',
-        building_id: p.building_id ?? null,
+        building_id: normalizeCatalogId(p.building_id),
         dependency: p.dependency_name || p.dependencies?.name || 'N/A',
+        dependency_id: normalizeCatalogId(p.dependency_id),
         schedule: p.schedules
             ? {
                   days: p.schedules.name,

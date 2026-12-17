@@ -282,20 +282,14 @@ export interface CardlessRegistry {
     pendingResponsiva?: boolean;
 }
 
-export type TemporaryAccessQrStatus = 'active' | 'revoked';
-
 export interface TemporaryAccessQr {
     id: string;
     token: string;
     person_id: string;
     media_type_id: string;
     reason: string;
-    status: TemporaryAccessQrStatus;
     created_by: string | null;
     created_at: string;
-    revoked_by: string | null;
-    revoked_at: string | null;
-    revoked_reason: string | null;
     // Propiedades de join / calculadas
     personName?: string;
     employeeNo?: string | null;
