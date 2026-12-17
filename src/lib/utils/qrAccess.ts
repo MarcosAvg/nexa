@@ -15,6 +15,39 @@ const QR_TOKEN_RE = /^[A-Za-z0-9_-]{40,128}$/;
 
 export type QrScanBlockReason = 'revoked' | 'person_inactive';
 
+export const QR_SCAN_COOLDOWN_MS = 60_000;
+
+export type QrScanFeedbackFields = {
+    personName?: string;
+    employeeNo?: string | null;
+    dependency?: string | null;
+    building?: string | null;
+    floor?: string | null;
+    reason?: string | null;
+    mediaName?: string | null;
+    cardStatusLabel?: string | null;
+};
+
+export type QrScanFeedback = {
+    status: 'success' | 'cooldown' | 'error' | 'invalid';
+    title: string;
+    message?: string;
+    fields?: QrScanFeedbackFields;
+    retryAfterSeconds?: number;
+};
+
+/** Milisegundos restantes de cooldown para una persona; 0 si ya puede registrarse. */
+export function cooldownRemaining(
+    lastRegisteredAt: number | null | undefined,
+    now: number,
+    cooldownMs: number = QR_SCAN_COOLDOWN_MS,
+): number {
+    if (!lastRegisteredAt || !Number.isFinite(lastRegisteredAt)) return 0;
+    const elapsed = now - lastRegisteredAt;
+    if (elapsed >= cooldownMs) return 0;
+    return Math.max(0, cooldownMs - Math.max(0, elapsed));
+}
+
 export type QrRegistrySource = {
     id: string;
     reason: string;

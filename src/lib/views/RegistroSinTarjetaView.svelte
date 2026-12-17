@@ -1,6 +1,6 @@
 <script lang="ts">
     import { onMount } from 'svelte';
-    import { cardlessRegistryState, catalogState, userState } from '../stores';
+    import { cardlessRegistryState, catalogState, moduleState, userState } from '../stores';
     import { pullRefresh } from '../stores';
     import {
         SectionHeader,
@@ -22,20 +22,24 @@
         CardlessRegistryModal,
         ConfirmationModal,
         PageSizeControl,
-        QrScannerModal,
         QrCameraPanel,
         TemporaryQrListModal,
     } from '../components';
     import { FileSpreadsheet, Plus, Loader2, Trash2, FolderArchive, FileX, QrCode } from 'lucide-svelte';
     import { cardlessRegistryService } from '../services/cardlessRegistry';
+    import { temporaryAccessQrService } from '../services/temporaryAccessQr';
     import {
         handleError,
         formatDate,
         cardlessStatusPresentation,
+        detectCardlessCardStatus,
         resolveCardlessRegistryStatus,
         parseQrToken,
+        cooldownRemaining,
         type CardlessCardStatus,
         type CardlessStatusTone,
+        type QrScanFeedback,
+        type QrScanFeedbackFields,
     } from '../utils';
     import { reasonVariant } from '../constants/appearance';
     import type { CardlessRegistry } from '../types';
@@ -115,7 +119,6 @@
     let isZipExporting = $state(false);
 
     let isConfirmDeleteOpen = $state(false);
-    let isScannerOpen = $state(false);
     let isQrListOpen = $state(false);
     let initialQrToken = $state<string | null>(null);
     let registryToDelete = $state<CardlessRegistry | null>(null);
@@ -197,9 +200,108 @@
         refreshData();
     }
 
-    function handleQrDetected(token: string) {
-        initialQrToken = token;
-        isScannerOpen = true;
+    const QR_COOLDOWN_KEY_PREFIX = 'nexa:qr-registered:';
+
+    function readLastQrRegistration(personId: string): number | null {
+        try {
+            const raw = localStorage.getItem(`${QR_COOLDOWN_KEY_PREFIX}${personId}`);
+            const value = raw ? Number(raw) : null;
+            return value != null && Number.isFinite(value) ? value : null;
+        } catch {
+            return null;
+        }
+    }
+
+    function writeQrRegistration(personId: string, timestamp: number) {
+        try {
+            localStorage.setItem(`${QR_COOLDOWN_KEY_PREFIX}${personId}`, String(timestamp));
+        } catch {
+            // ignore
+        }
+    }
+
+    function buildQrFeedbackFields(resolution: any): QrScanFeedbackFields {
+        const person = resolution.person;
+        const cardStatus = detectCardlessCardStatus(
+            person.cards,
+            moduleState.moduleMediaKeys('registro_sin_tarjeta'),
+        );
+        return {
+            personName: person.name,
+            employeeNo: person.employee_no,
+            dependency: person.dependency,
+            building: person.building,
+            floor: person.floor,
+            reason: resolution.qr.reason,
+            mediaName: resolution.qr.mediaTypeName,
+            cardStatusLabel: cardlessStatusPresentation(cardStatus).label,
+        };
+    }
+
+    async function handleQrScan(token: string): Promise<QrScanFeedback> {
+        const clean = parseQrToken(token);
+        if (!clean) {
+            return {
+                status: 'invalid',
+                title: 'QR no válido',
+                message: 'El código escaneado no corresponde a un QR de acceso temporal.',
+            };
+        }
+
+        const resolution = await temporaryAccessQrService.resolveToken(clean);
+        if (!resolution) {
+            return {
+                status: 'error',
+                title: 'QR no válido',
+                message: 'No se encontró un QR temporal vigente o fue revocado.',
+            };
+        }
+
+        const fields = buildQrFeedbackFields(resolution);
+
+        if (resolution.blockReason === 'person_inactive') {
+            return {
+                status: 'error',
+                title: 'Persona no activa',
+                message: 'La persona está inactiva o bloqueada; no se puede registrar el acceso.',
+                fields,
+            };
+        }
+
+        const now = Date.now();
+        const remaining = cooldownRemaining(readLastQrRegistration(resolution.person.id), now);
+        if (remaining > 0) {
+            const seconds = Math.max(1, Math.ceil(remaining / 1000));
+            return {
+                status: 'cooldown',
+                title: 'Ya registrado hace un momento',
+                message: `No se generó otro registro para esta persona. Espera ${seconds} s antes de volver a escanearla.`,
+                fields,
+                retryAfterSeconds: seconds,
+            };
+        }
+
+        const registry = await temporaryAccessQrService.createRegistryFromQr(
+            resolution.qr,
+            resolution.person,
+        );
+        if (!registry) {
+            return {
+                status: 'error',
+                title: 'No se pudo registrar',
+                message: 'Ocurrió un problema al guardar el registro. Intenta de nuevo.',
+                fields,
+            };
+        }
+
+        writeQrRegistration(resolution.person.id, Date.now());
+        refreshData();
+        return {
+            status: 'success',
+            title: 'Registro generado correctamente',
+            message: 'El acceso temporal quedó registrado en Sin Tarjeta.',
+            fields,
+        };
     }
 
     onMount(() => {
@@ -208,8 +310,7 @@
         const token = parseQrToken(hash) ?? parseQrToken(search);
         if (!token) return;
         initialQrToken = token;
-        isScannerOpen = true;
-        // Limpia el parámetro para que recargar no vuelva a abrir el escáner.
+        // Limpia el parámetro para que recargar no vuelva a procesar el QR.
         try {
             const cleanHash = hash.split('?')[0];
             history.replaceState(null, '', window.location.pathname + cleanHash);
@@ -726,8 +827,9 @@
 
     <PermissionGuard allowedRoles={['admin', 'operator']}>
         <QrCameraPanel
-            paused={isScannerOpen || isQrListOpen || isModalOpen || isConfirmDeleteOpen}
-            onDetected={handleQrDetected}
+            paused={isQrListOpen || isModalOpen || isConfirmDeleteOpen}
+            initialToken={initialQrToken}
+            onDetected={handleQrScan}
         />
     </PermissionGuard>
 
@@ -904,14 +1006,6 @@
     onCancel={() => {
         registryToDelete = null;
         registriesToDelete = [];
-    }}
-/>
-
-<QrScannerModal
-    bind:isOpen={isScannerOpen}
-    initialToken={initialQrToken}
-    onCreated={() => {
-        refreshData();
     }}
 />
 

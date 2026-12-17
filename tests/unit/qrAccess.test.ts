@@ -5,6 +5,7 @@ import {
     generateQrToken,
     validateQrScan,
     buildQrRegistryPayload,
+    cooldownRemaining,
 } from '../../src/lib/utils/qrAccess';
 import type { CardlessCardInput } from '../../src/lib/utils/cardlessStatus';
 
@@ -81,6 +82,19 @@ describe('utils/qrAccess / validación de escaneo', () => {
     it('rechaza una persona inactiva o bloqueada', () => {
         expect(validateQrScan({ qrStatus: 'active', personStatus: 'inactive' })).toBe('person_inactive');
         expect(validateQrScan({ qrStatus: 'active', personStatus: 'blocked' })).toBe('person_inactive');
+    });
+});
+
+describe('utils/qrAccess / cooldown', () => {
+    it('no aplica cooldown si no hay registro previo', () => {
+        expect(cooldownRemaining(null, 100_000)).toBe(0);
+    });
+
+    it('bloquea durante un minuto desde el registro', () => {
+        expect(cooldownRemaining(100_000, 100_000)).toBe(60_000);
+        expect(cooldownRemaining(100_000, 129_500)).toBe(30_500);
+        expect(cooldownRemaining(100_000, 160_000)).toBe(0);
+        expect(cooldownRemaining(100_000, 200_000)).toBe(0);
     });
 });
 

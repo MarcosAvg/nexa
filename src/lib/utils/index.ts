@@ -93,9 +93,13 @@ export {
     parseQrToken,
     validateQrScan,
     buildQrRegistryPayload,
+    cooldownRemaining,
+    QR_SCAN_COOLDOWN_MS,
 } from './qrAccess';
 export type {
     QrScanBlockReason,
+    QrScanFeedback,
+    QrScanFeedbackFields,
     QrRegistrySource,
     QrRegistryPerson,
     QrRegistryPayload,
@@ -103,11 +107,7 @@ export type {
 
 export { updateWithLock, fetchCurrentVersion } from './optimisticLock';
 
-export {
-    PASSWORD_MIN_LENGTH,
-    PASSWORD_MAX_BYTES,
-    validateNewPassword,
-} from './password';
+export { PASSWORD_MIN_LENGTH, PASSWORD_MAX_BYTES, validateNewPassword } from './password';
 
 export { computePersonStatus } from './personStatus';
 export type { StatusCardInput } from './personStatus';
