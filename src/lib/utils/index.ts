@@ -99,11 +99,20 @@ export {
 export type {
     QrScanBlockReason,
     QrScanFeedback,
+    QrScanFeedbackSource,
     QrScanFeedbackFields,
     QrRegistrySource,
     QrRegistryPerson,
     QrRegistryPayload,
 } from './qrAccess';
+
+export {
+    parseVisitQr,
+    mapVisitVerificationResponse,
+    VISIT_VERIFICATION_HOST,
+    VISIT_VERIFICATION_API_BASE,
+} from './visitQr';
+export type { VisitVerificationFields, VisitVerificationResult } from './visitQr';
 
 export { updateWithLock, fetchCurrentVersion } from './optimisticLock';
 

@@ -28,6 +28,7 @@
     import { FileSpreadsheet, Plus, Loader2, Trash2, FolderArchive, FileX, QrCode } from 'lucide-svelte';
     import { cardlessRegistryService } from '../services/cardlessRegistry';
     import { temporaryAccessQrService } from '../services/temporaryAccessQr';
+    import { verifyExternalVisit } from '../services/visitVerification';
     import {
         handleError,
         formatDate,
@@ -35,6 +36,7 @@
         detectCardlessCardStatus,
         resolveCardlessRegistryStatus,
         parseQrToken,
+        parseVisitQr,
         cooldownRemaining,
         type CardlessCardStatus,
         type CardlessStatusTone,
@@ -238,13 +240,55 @@
         };
     }
 
+    async function handleVisitQr(folio: string): Promise<QrScanFeedback> {
+        const result = await verifyExternalVisit(folio);
+        if (result.status === 'accepted') {
+            return {
+                status: 'accepted',
+                source: 'external',
+                title: 'Visita ACEPTADA',
+                message:
+                    'QR externo de Mi Oficina · Verificación de solo lectura, no se genera registro en Nexa.',
+                visit: result.fields,
+            };
+        }
+        if (result.status === 'rejected') {
+            return {
+                status: 'rejected',
+                source: 'external',
+                title: 'Visita RECHAZADA',
+                message:
+                    'QR externo de Mi Oficina · Verificación de solo lectura, no se genera registro en Nexa.',
+                visit: result.fields,
+            };
+        }
+        if (result.status === 'not_found') {
+            return {
+                status: 'error',
+                source: 'external',
+                title: 'NO EXISTE REGISTRO',
+                message: 'QR externo de Mi Oficina · No se encontró una visita con este folio.',
+                visit: result.fields,
+            };
+        }
+        return {
+            status: 'error',
+            source: 'external',
+            title: 'No se pudo verificar la visita',
+            message: result.message || 'No se pudo consultar el servicio externo.',
+            visit: result.fields,
+        };
+    }
+
     async function handleQrScan(token: string): Promise<QrScanFeedback> {
         const clean = parseQrToken(token);
         if (!clean) {
+            const visitFolio = parseVisitQr(token);
+            if (visitFolio) return handleVisitQr(visitFolio);
             return {
                 status: 'invalid',
                 title: 'QR no válido',
-                message: 'El código escaneado no corresponde a un QR de acceso temporal.',
+                message: 'El código escaneado no corresponde a un QR reconocido.',
             };
         }
 
@@ -252,6 +296,7 @@
         if (!resolution) {
             return {
                 status: 'error',
+                source: 'internal',
                 title: 'QR no válido',
                 message: 'No se encontró un QR temporal vigente o fue revocado.',
             };
@@ -262,6 +307,7 @@
         if (resolution.blockReason === 'person_inactive') {
             return {
                 status: 'error',
+                source: 'internal',
                 title: 'Persona no activa',
                 message: 'La persona está inactiva o bloqueada; no se puede registrar el acceso.',
                 fields,
@@ -274,6 +320,7 @@
             const seconds = Math.max(1, Math.ceil(remaining / 1000));
             return {
                 status: 'cooldown',
+                source: 'internal',
                 title: 'Ya registrado hace un momento',
                 message: `No se generó otro registro para esta persona. Espera ${seconds} s antes de volver a escanearla.`,
                 fields,
@@ -288,6 +335,7 @@
         if (!registry) {
             return {
                 status: 'error',
+                source: 'internal',
                 title: 'No se pudo registrar',
                 message: 'Ocurrió un problema al guardar el registro. Intenta de nuevo.',
                 fields,
@@ -298,6 +346,7 @@
         refreshData();
         return {
             status: 'success',
+            source: 'internal',
             title: 'Registro generado correctamente',
             message: 'El acceso temporal quedó registrado en Sin Tarjeta.',
             fields,

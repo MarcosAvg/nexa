@@ -1,6 +1,6 @@
 <script lang="ts">
     import { onMount, onDestroy } from 'svelte';
-    import { ScanLine, RefreshCw, AlertTriangle, Camera, Check, Clock } from 'lucide-svelte';
+    import { ScanLine, RefreshCw, AlertTriangle, Camera, Check, Clock, ExternalLink } from 'lucide-svelte';
     import Button from './Button.svelte';
     import { parseQrToken } from '../utils/qrAccess';
     import type { QrScanFeedback } from '../utils/qrAccess';
@@ -33,6 +33,9 @@
     let feedback = $state<QrScanFeedback | null>(null);
 
     let containerClass = $derived.by(() => {
+        if (feedback?.source === 'external') {
+            return 'border-violet-400 bg-violet-50 ring-2 ring-violet-300 qr-flash-external';
+        }
         if (feedback?.status === 'success') {
             return 'border-emerald-400 bg-emerald-50 ring-2 ring-emerald-300 qr-flash-success';
         }
@@ -53,7 +56,7 @@
             return cameraError ? 'No se pudo iniciar la cámara' : 'Activando cámara...';
         }
         if (paused) return 'Lectura en pausa — cierra el otro panel para continuar';
-        if (processing) return 'Validando y registrando...';
+        if (processing) return 'Validando QR...';
         if (feedback) return feedback.title;
         return 'Apunta el código QR dentro del marco';
     });
@@ -314,16 +317,49 @@
             class="rounded-xl border border-slate-200 bg-white/85 p-4 flex flex-col gap-3"
             aria-live="assertive"
         >
+            {#if feedback?.source === 'external'}
+                <div class="flex flex-wrap items-center gap-2">
+                    <span
+                        class="inline-flex items-center gap-1 rounded-full border border-violet-300 bg-violet-100 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-violet-700"
+                    >
+                        <ExternalLink size={12} /> QR externo · Mi Oficina
+                    </span>
+                    <span class="text-[10px] font-semibold text-violet-600">
+                        Solo lectura · No genera registro en Nexa
+                    </span>
+                </div>
+            {:else if feedback && !feedback.source}
+                <div class="flex flex-wrap items-center gap-2">
+                    <span
+                        class="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-slate-100 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-600"
+                    >
+                        QR no reconocido
+                    </span>
+                </div>
+            {:else}
+                <div class="flex flex-wrap items-center gap-2">
+                    <span
+                        class="inline-flex items-center gap-1 rounded-full border border-indigo-300 bg-indigo-100 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider text-indigo-700"
+                    >
+                        <ScanLine size={12} /> QR temporal Nexa
+                    </span>
+                    <span class="text-[10px] font-semibold text-indigo-600">
+                        Registro de acceso temporal
+                    </span>
+                </div>
+            {/if}
+
             {#if feedback}
                 <div
-                    class="flex items-start gap-2 rounded-lg border p-3 {feedback.status === 'success'
+                    class="flex items-start gap-2 rounded-lg border p-3 {feedback.status === 'success' ||
+                    feedback.status === 'accepted'
                         ? 'border-emerald-200 bg-emerald-100 text-emerald-800'
                         : feedback.status === 'cooldown'
                           ? 'border-amber-200 bg-amber-100 text-amber-800'
                           : 'border-rose-200 bg-rose-100 text-rose-800'}"
                 >
                     <div class="mt-0.5 shrink-0">
-                        {#if feedback.status === 'success'}
+                        {#if feedback.status === 'success' || feedback.status === 'accepted'}
                             <Check size={18} strokeWidth={3} />
                         {:else if feedback.status === 'cooldown'}
                             <Clock size={18} />
@@ -344,9 +380,9 @@
                 >
                     <RefreshCw class="animate-spin shrink-0" size={16} />
                     <div>
-                        <p class="font-bold leading-tight">Validando y registrando...</p>
+                        <p class="font-bold leading-tight">Validando QR...</p>
                         <p class="text-[11px] opacity-90">
-                            Espera un momento mientras se guarda el registro.
+                            Espera un momento mientras se procesa la lectura.
                         </p>
                     </div>
                 </div>
@@ -357,21 +393,41 @@
                 </div>
             {/if}
 
-            <div class="grid grid-cols-2 gap-2">
-                <div class="col-span-2">
-                    {@render dataField('Persona', feedback?.fields?.personName)}
+            {#if feedback?.source === 'external'}
+                <div class="grid grid-cols-2 gap-2">
+                    <div class="col-span-2">
+                        {@render dataField('Visitante', feedback.visit?.visitorName)}
+                    </div>
+                    {@render dataField('Entidad', feedback.visit?.entity)}
+                    {@render dataField('Motivo', feedback.visit?.reason)}
+                    {@render dataField('Ubicación', feedback.visit?.location)}
+                    {@render dataField('Piso', feedback.visit?.floor)}
+                    {@render dataField('Fecha', feedback.visit?.date)}
+                    {@render dataField('Hora', feedback.visit?.time)}
+                    {@render dataField('Folio', feedback.visit?.folio)}
+                    {@render dataField(
+                        'Acompañantes',
+                        feedback.visit?.companions != null ? String(feedback.visit.companions) : null,
+                    )}
+                    {@render dataField('Registra', feedback.visit?.registeredBy)}
                 </div>
-                {@render dataField(
-                    'No. Empleado',
-                    feedback?.fields?.employeeNo ? `# ${feedback.fields.employeeNo}` : null,
-                )}
-                {@render dataField('Dependencia', feedback?.fields?.dependency)}
-                {@render dataField('Edificio', feedback?.fields?.building)}
-                {@render dataField('Piso', feedback?.fields?.floor)}
-                {@render dataField('Motivo', feedback?.fields?.reason)}
-                {@render dataField('Medio de acceso', feedback?.fields?.mediaName)}
-                {@render dataField('Estatus tarjeta', feedback?.fields?.cardStatusLabel)}
-            </div>
+            {:else}
+                <div class="grid grid-cols-2 gap-2">
+                    <div class="col-span-2">
+                        {@render dataField('Persona', feedback?.fields?.personName)}
+                    </div>
+                    {@render dataField(
+                        'No. Empleado',
+                        feedback?.fields?.employeeNo ? `# ${feedback.fields.employeeNo}` : null,
+                    )}
+                    {@render dataField('Dependencia', feedback?.fields?.dependency)}
+                    {@render dataField('Edificio', feedback?.fields?.building)}
+                    {@render dataField('Piso', feedback?.fields?.floor)}
+                    {@render dataField('Motivo', feedback?.fields?.reason)}
+                    {@render dataField('Medio de acceso', feedback?.fields?.mediaName)}
+                    {@render dataField('Estatus tarjeta', feedback?.fields?.cardStatusLabel)}
+                </div>
+            {/if}
         </div>
     </div>
 </div>
@@ -404,8 +460,20 @@
             box-shadow: 0 0 0 10px rgba(244, 63, 94, 0.35);
         }
     }
+    @keyframes qrFlashExternal {
+        0%,
+        100% {
+            box-shadow: 0 0 0 0 rgba(139, 92, 246, 0);
+        }
+        50% {
+            box-shadow: 0 0 0 10px rgba(139, 92, 246, 0.35);
+        }
+    }
     .qr-flash-success {
         animation: qrFlashSuccess 0.9s ease-in-out 2;
+    }
+    .qr-flash-external {
+        animation: qrFlashExternal 0.9s ease-in-out 2;
     }
     .qr-flash-warn {
         animation: qrFlashWarn 0.9s ease-in-out 2;

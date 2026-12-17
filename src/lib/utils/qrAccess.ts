@@ -13,9 +13,13 @@ import {
 
 const QR_TOKEN_RE = /^[A-Za-z0-9_-]{40,128}$/;
 
+import type { VisitVerificationFields } from './visitQr';
+
 export type QrScanBlockReason = 'revoked' | 'person_inactive';
 
 export const QR_SCAN_COOLDOWN_MS = 60_000;
+
+export type QrScanFeedbackSource = 'internal' | 'external' | 'unknown';
 
 export type QrScanFeedbackFields = {
     personName?: string;
@@ -29,10 +33,12 @@ export type QrScanFeedbackFields = {
 };
 
 export type QrScanFeedback = {
-    status: 'success' | 'cooldown' | 'error' | 'invalid';
+    status: 'success' | 'cooldown' | 'error' | 'invalid' | 'accepted' | 'rejected';
+    source?: QrScanFeedbackSource;
     title: string;
     message?: string;
     fields?: QrScanFeedbackFields;
+    visit?: VisitVerificationFields;
     retryAfterSeconds?: number;
 };
 

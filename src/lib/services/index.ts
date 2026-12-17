@@ -10,5 +10,6 @@ export * from './responsiva';
 export * from './enlaces';
 export * from './cardlessRegistry';
 export * from './temporaryAccessQr';
+export * from './visitVerification';
 export * from './catalogs';
 export * from './profiles';
