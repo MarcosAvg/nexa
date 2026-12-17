@@ -3,7 +3,7 @@
     import { ScanLine, RefreshCw, AlertTriangle, Camera, Check, Clock } from 'lucide-svelte';
     import Button from './Button.svelte';
     import { parseQrToken } from '../utils/qrAccess';
-    import type { QrScanFeedback, QrScanFeedbackFields } from '../utils/qrAccess';
+    import type { QrScanFeedback } from '../utils/qrAccess';
     import { decodeQrFromVideo } from '../utils/qrImage';
 
     type Props = {
@@ -239,47 +239,13 @@
     });
 </script>
 
-{#snippet fieldGrid(fields: QrScanFeedbackFields)}
-    <dl class="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[11px]">
-        {#if fields.employeeNo}
-            <div>
-                <dt class="font-bold uppercase tracking-wider text-white/60">Empleado</dt>
-                <dd class="font-medium text-white"># {fields.employeeNo}</dd>
-            </div>
-        {/if}
-        {#if fields.dependency}
-            <div>
-                <dt class="font-bold uppercase tracking-wider text-white/60">Dependencia</dt>
-                <dd class="font-medium text-white">{fields.dependency}</dd>
-            </div>
-        {/if}
-        {#if fields.building || fields.floor}
-            <div>
-                <dt class="font-bold uppercase tracking-wider text-white/60">Ubicación</dt>
-                <dd class="font-medium text-white">
-                    {fields.building || '—'}{fields.floor ? ` · ${fields.floor}` : ''}
-                </dd>
-            </div>
-        {/if}
-        {#if fields.reason}
-            <div>
-                <dt class="font-bold uppercase tracking-wider text-white/60">Motivo</dt>
-                <dd class="font-medium text-white">{fields.reason}</dd>
-            </div>
-        {/if}
-        {#if fields.mediaName}
-            <div>
-                <dt class="font-bold uppercase tracking-wider text-white/60">Medio</dt>
-                <dd class="font-medium text-white">{fields.mediaName}</dd>
-            </div>
-        {/if}
-        {#if fields.cardStatusLabel}
-            <div>
-                <dt class="font-bold uppercase tracking-wider text-white/60">Estatus tarjeta</dt>
-                <dd class="font-medium text-white">{fields.cardStatusLabel}</dd>
-            </div>
-        {/if}
-    </dl>
+{#snippet dataField(label: string, value: string | null | undefined)}
+    <div class="rounded-lg border border-slate-200 bg-slate-50/80 px-3 py-2 min-h-[54px]">
+        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">{label}</p>
+        <p class="text-sm font-semibold break-words {value ? 'text-slate-900' : 'text-slate-300'}">
+            {value || '—'}
+        </p>
+    </div>
 {/snippet}
 
 <div class="rounded-2xl border-2 shadow-sm p-4 space-y-3 transition-colors duration-300 {containerClass}">
@@ -300,58 +266,62 @@
         {/if}
     </div>
 
-    <div
-        class="relative mx-auto w-full max-w-md rounded-xl overflow-hidden bg-slate-900 aspect-video flex items-center justify-center"
-    >
-        <video
-            bind:this={videoEl}
-            class="w-full h-full object-cover {cameraReady ? '' : 'hidden'}"
-            playsinline
-            muted
-            autoplay
-        ></video>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
+        <div
+            class="relative w-full rounded-xl overflow-hidden bg-slate-900 aspect-video flex items-center justify-center"
+        >
+            <video
+                bind:this={videoEl}
+                class="w-full h-full object-cover {cameraReady ? '' : 'hidden'}"
+                playsinline
+                muted
+                autoplay
+            ></video>
 
-        {#if !cameraReady}
-            <div class="flex flex-col items-center gap-2 text-slate-300 p-6 text-center">
-                {#if cameraError}
-                    <AlertTriangle size={28} class="text-amber-300" />
-                    <span class="text-xs max-w-xs">{cameraError}</span>
-                {:else}
-                    <Camera size={30} />
-                    <span class="text-xs">Preparando cámara...</span>
-                {/if}
-            </div>
-        {/if}
-
-        {#if cameraReady && !processing && !feedback}
-            <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
-                <div
-                    class="w-[58%] max-w-[220px] aspect-square rounded-2xl border-2 border-white/80 shadow-[0_0_0_9999px_rgba(15,23,42,0.35)]"
-                >
-                    <div class="w-full h-0.5 bg-emerald-400/90 mt-[45%] animate-pulse"></div>
+            {#if !cameraReady}
+                <div class="flex flex-col items-center gap-2 text-slate-300 p-6 text-center">
+                    {#if cameraError}
+                        <AlertTriangle size={28} class="text-amber-300" />
+                        <span class="text-xs max-w-xs">{cameraError}</span>
+                    {:else}
+                        <Camera size={30} />
+                        <span class="text-xs">Preparando cámara...</span>
+                    {/if}
                 </div>
-            </div>
-        {/if}
+            {/if}
 
-        {#if processing}
-            <div
-                class="absolute inset-x-0 bottom-0 bg-slate-900/80 text-white p-3 flex items-center gap-2 text-xs backdrop-blur"
-            >
-                <RefreshCw class="animate-spin" size={16} />
-                Validando QR y generando registro...
-            </div>
-        {/if}
+            {#if cameraReady && !processing && !feedback}
+                <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+                    <div
+                        class="w-[58%] max-w-[220px] aspect-square rounded-2xl border-2 border-white/80 shadow-[0_0_0_9999px_rgba(15,23,42,0.35)]"
+                    >
+                        <div class="w-full h-0.5 bg-emerald-400/90 mt-[45%] animate-pulse"></div>
+                    </div>
+                </div>
+            {/if}
 
-        {#if feedback}
-            <div
-                class="absolute inset-x-0 bottom-0 p-3 backdrop-blur text-white {feedback.status === 'success'
-                    ? 'bg-emerald-700/90'
-                    : feedback.status === 'cooldown'
-                      ? 'bg-amber-700/90'
-                      : 'bg-rose-700/90'}"
-                aria-live="assertive"
-            >
-                <div class="flex items-start gap-2">
+            {#if processing}
+                <div
+                    class="absolute inset-x-0 bottom-0 bg-slate-900/80 text-white p-3 flex items-center gap-2 text-xs backdrop-blur"
+                >
+                    <RefreshCw class="animate-spin" size={16} />
+                    Validando QR y generando registro...
+                </div>
+            {/if}
+        </div>
+
+        <div
+            class="rounded-xl border border-slate-200 bg-white/85 p-4 flex flex-col gap-3"
+            aria-live="assertive"
+        >
+            {#if feedback}
+                <div
+                    class="flex items-start gap-2 rounded-lg border p-3 {feedback.status === 'success'
+                        ? 'border-emerald-200 bg-emerald-100 text-emerald-800'
+                        : feedback.status === 'cooldown'
+                          ? 'border-amber-200 bg-amber-100 text-amber-800'
+                          : 'border-rose-200 bg-rose-100 text-rose-800'}"
+                >
                     <div class="mt-0.5 shrink-0">
                         {#if feedback.status === 'success'}
                             <Check size={18} strokeWidth={3} />
@@ -361,23 +331,48 @@
                             <AlertTriangle size={18} />
                         {/if}
                     </div>
-                    <div class="min-w-0 flex-1 space-y-1.5">
-                        <div>
-                            <p class="text-sm font-bold leading-tight">{feedback.title}</p>
-                            {#if feedback.message}
-                                <p class="text-[11px] text-white/90 leading-snug">{feedback.message}</p>
-                            {/if}
-                        </div>
-                        {#if feedback.fields}
-                            {#if feedback.fields.personName}
-                                <p class="text-sm font-bold truncate">{feedback.fields.personName}</p>
-                            {/if}
-                            {@render fieldGrid(feedback.fields)}
+                    <div class="min-w-0">
+                        <p class="text-sm font-bold leading-tight">{feedback.title}</p>
+                        {#if feedback.message}
+                            <p class="text-[11px] leading-snug opacity-90">{feedback.message}</p>
                         {/if}
                     </div>
                 </div>
+            {:else if processing}
+                <div
+                    class="flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-100 p-3 text-sm text-blue-800"
+                >
+                    <RefreshCw class="animate-spin shrink-0" size={16} />
+                    <div>
+                        <p class="font-bold leading-tight">Validando y registrando...</p>
+                        <p class="text-[11px] opacity-90">
+                            Espera un momento mientras se guarda el registro.
+                        </p>
+                    </div>
+                </div>
+            {:else}
+                <div class="flex items-center gap-2 text-xs text-slate-500">
+                    <ScanLine size={15} />
+                    Los datos de la persona aparecerán aquí al leer el QR.
+                </div>
+            {/if}
+
+            <div class="grid grid-cols-2 gap-2">
+                <div class="col-span-2">
+                    {@render dataField('Persona', feedback?.fields?.personName)}
+                </div>
+                {@render dataField(
+                    'No. Empleado',
+                    feedback?.fields?.employeeNo ? `# ${feedback.fields.employeeNo}` : null,
+                )}
+                {@render dataField('Dependencia', feedback?.fields?.dependency)}
+                {@render dataField('Edificio', feedback?.fields?.building)}
+                {@render dataField('Piso', feedback?.fields?.floor)}
+                {@render dataField('Motivo', feedback?.fields?.reason)}
+                {@render dataField('Medio de acceso', feedback?.fields?.mediaName)}
+                {@render dataField('Estatus tarjeta', feedback?.fields?.cardStatusLabel)}
             </div>
-        {/if}
+        </div>
     </div>
 </div>
 
