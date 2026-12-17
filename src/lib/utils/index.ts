@@ -86,6 +86,21 @@ export {
     normalizeSearch,
 } from './format';
 
+export {
+    generateQrToken,
+    isValidQrToken,
+    buildQrAppUrl,
+    parseQrToken,
+    validateQrScan,
+    buildQrRegistryPayload,
+} from './qrAccess';
+export type {
+    QrScanBlockReason,
+    QrRegistrySource,
+    QrRegistryPerson,
+    QrRegistryPayload,
+} from './qrAccess';
+
 export { updateWithLock, fetchCurrentVersion } from './optimisticLock';
 
 export {

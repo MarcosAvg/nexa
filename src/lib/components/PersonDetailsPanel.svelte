@@ -18,18 +18,20 @@
         FileText,
         Trash2 as TrashIcon,
         Eye,
+        QrCode,
     } from 'lucide-svelte';
     import { handleError } from '../utils';
     import { confirm } from '../utils/confirmModal.svelte';
     import { getPersonnelStatusVariant } from '../constants/status';
     import ResponsivaTemplate from './ResponsivaTemplate.svelte';
     import ResponsivaPreviewModal from './ResponsivaPreviewModal.svelte';
+    import TemporaryQrModal from './modals/TemporaryQrModal.svelte';
     import { toast } from 'svelte-sonner';
 
     import { cardService } from '../services/cards';
     import { responsivaService } from '../services/responsiva';
     import { accessAssignmentService } from '../services/accessAssignments';
-    import { personnelState, catalogState } from '../stores';
+    import { personnelState, catalogState, moduleState } from '../stores';
     import { networkStore } from '../stores/network.svelte';
     import { uiState } from '../stores/ui.svelte';
     import type { Person, FloorGroup } from '../types';
@@ -106,6 +108,7 @@
     let responsivaData = $state<any>(null);
     let selectedShowCard = $state<any>(null);
     let isPreviewModalOpen = $state(false);
+    let isQrModalOpen = $state(false);
     let signedResponsivas = $state<any[]>([]);
     let selectedSignature = $state('');
 
@@ -669,6 +672,17 @@
                                     <UserX size={20} />
                                     <span class="text-[10px] font-bold uppercase">Baja</span>
                                 </button>
+                                {#if moduleState.isEnabled('registro_sin_tarjeta')}
+                                    <button
+                                        type="button"
+                                        class="flex-1 flex flex-col items-center gap-1.5 p-3.5 rounded-lg text-indigo-600 hover:bg-white hover:shadow-sm transition-all active:scale-95 disabled:opacity-50"
+                                        onclick={() => (isQrModalOpen = true)}
+                                        {disabled}
+                                    >
+                                        <QrCode size={20} />
+                                        <span class="text-[10px] font-bold uppercase">QR Temporal</span>
+                                    </button>
+                                {/if}
                             {/snippet}
                         </PermissionGuard>
                     {/if}
@@ -795,4 +809,6 @@
         onSign={handleSignCard}
         onClose={() => (isPreviewModalOpen = false)}
     />
+
+    <TemporaryQrModal bind:isOpen={isQrModalOpen} {person} />
 </SidePanel>

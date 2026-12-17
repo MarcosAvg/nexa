@@ -229,3 +229,89 @@ export async function generateResponsivaPdf(
         throw e;
     }
 }
+
+export async function generateTemporaryAccessQrPdf(
+    params: {
+        personName: string;
+        employeeNo?: string | null;
+        reason: string;
+        mediaName?: string | null;
+        qrDataUrl: string;
+        token: string;
+    },
+    filename: string = 'QR_Acceso_Temporal.pdf',
+    shouldSave: boolean = true,
+) {
+    const { jsPDF } = await import('jspdf');
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' });
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const margin = 22;
+
+    doc.setFillColor(15, 23, 42);
+    doc.rect(0, 0, pageWidth, 30, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(16);
+    doc.text('CREDENCIAL DE ACCESO TEMPORAL QR', pageWidth / 2, 19, { align: 'center' });
+
+    const qrSize = 92;
+    const qrX = (pageWidth - qrSize) / 2;
+    const qrY = 44;
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(226, 232, 240);
+    doc.roundedRect(qrX - 5, qrY - 5, qrSize + 10, qrSize + 10, 3, 3, 'FD');
+    doc.addImage(params.qrDataUrl, 'PNG', qrX, qrY, qrSize, qrSize, undefined, 'FAST');
+
+    let y = qrY + qrSize + 18;
+    doc.setTextColor(15, 23, 42);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(14);
+    doc.text(params.personName, pageWidth / 2, y, { align: 'center', maxWidth: pageWidth - margin * 2 });
+    y += 7;
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(10);
+    doc.setTextColor(71, 85, 105);
+    const details: string[] = [];
+    if (params.employeeNo) details.push(`No. Empleado: ${params.employeeNo}`);
+    if (params.mediaName) details.push(`Medio de acceso: ${params.mediaName}`);
+    details.push(`Motivo: ${params.reason}`);
+    for (const line of details) {
+        doc.text(line, pageWidth / 2, y, { align: 'center', maxWidth: pageWidth - margin * 2 });
+        y += 6;
+    }
+
+    y += 6;
+    doc.setDrawColor(226, 232, 240);
+    doc.line(margin, y, pageWidth - margin, y);
+    y += 10;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.setTextColor(15, 23, 42);
+    doc.text('Instrucciones', margin, y);
+    y += 6;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(71, 85, 105);
+    const instructions =
+        'Presenta este código QR al personal de Seguridad en el módulo "Sin Tarjeta" para registrar tu acceso temporal. El código es personal e intransferible y puede ser revocado en cualquier momento.';
+    const lines = doc.splitTextToSize(instructions, pageWidth - margin * 2);
+    doc.text(lines, margin, y);
+    y += lines.length * 5 + 8;
+    doc.setFontSize(8);
+    doc.setTextColor(148, 163, 184);
+    doc.text(`Token: ${params.token}`, margin, y, { maxWidth: pageWidth - margin * 2 });
+
+    doc.setTextColor(148, 163, 184);
+    doc.setFontSize(8);
+    doc.text(
+        settingsState.orgName ? `${settingsState.orgName} · Nexa` : 'Nexa · Control de Accesos',
+        pageWidth / 2,
+        pageHeight - 12,
+        { align: 'center' },
+    );
+
+    if (shouldSave) doc.save(filename);
+    return doc;
+}

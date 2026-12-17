@@ -13,3 +13,6 @@ export { default as ModificationCompareModal } from './ModificationCompareModal.
 export { default as PersonModal } from './PersonModal.svelte';
 export { default as SignatureModal } from './SignatureModal.svelte';
 export { default as TicketImportedDetailsModal } from './TicketImportedDetailsModal.svelte';
+export { default as TemporaryQrModal } from './TemporaryQrModal.svelte';
+export { default as TemporaryQrListModal } from './TemporaryQrListModal.svelte';
+export { default as QrScannerModal } from './QrScannerModal.svelte';

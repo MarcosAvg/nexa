@@ -258,6 +258,7 @@ export interface CardlessRegistry {
     recorded_at: string;
     recorded_by: string;
     media_type_id?: string | null;
+    temporary_access_qr_id?: string | null;
     /**
      * Estado explícito de la tarjeta al momento del registro (registros nuevos).
      * null = persona sin vínculo o registro legacy sin estado guardado.
@@ -279,6 +280,29 @@ export interface CardlessRegistry {
     cardStatusIsLive?: boolean;
     /** @deprecated Usar `cardStatus`; se conserva para compatibilidad de formatos. */
     pendingResponsiva?: boolean;
+}
+
+export type TemporaryAccessQrStatus = 'active' | 'revoked';
+
+export interface TemporaryAccessQr {
+    id: string;
+    token: string;
+    person_id: string;
+    media_type_id: string;
+    reason: string;
+    status: TemporaryAccessQrStatus;
+    created_by: string | null;
+    created_at: string;
+    revoked_by: string | null;
+    revoked_at: string | null;
+    revoked_reason: string | null;
+    // Propiedades de join / calculadas
+    personName?: string;
+    employeeNo?: string | null;
+    personStatus?: string | null;
+    mediaTypeName?: string;
+    mediaTypeKey?: string;
+    createdByName?: string;
 }
 
 export interface AccessMediaType {

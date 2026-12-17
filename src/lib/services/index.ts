@@ -9,5 +9,6 @@ export * from './personnel';
 export * from './responsiva';
 export * from './enlaces';
 export * from './cardlessRegistry';
+export * from './temporaryAccessQr';
 export * from './catalogs';
 export * from './profiles';

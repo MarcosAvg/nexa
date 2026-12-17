@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { onMount } from 'svelte';
     import { cardlessRegistryState, catalogState, userState } from '../stores';
     import { pullRefresh } from '../stores';
     import {
@@ -21,14 +22,26 @@
         CardlessRegistryModal,
         ConfirmationModal,
         PageSizeControl,
+        QrScannerModal,
+        TemporaryQrListModal,
     } from '../components';
-    import { FileSpreadsheet, Plus, Loader2, Trash2, FolderArchive, FileX } from 'lucide-svelte';
+    import {
+        FileSpreadsheet,
+        Plus,
+        Loader2,
+        Trash2,
+        FolderArchive,
+        FileX,
+        ScanLine,
+        QrCode,
+    } from 'lucide-svelte';
     import { cardlessRegistryService } from '../services/cardlessRegistry';
     import {
         handleError,
         formatDate,
         cardlessStatusPresentation,
         resolveCardlessRegistryStatus,
+        parseQrToken,
         type CardlessCardStatus,
         type CardlessStatusTone,
     } from '../utils';
@@ -110,6 +123,9 @@
     let isZipExporting = $state(false);
 
     let isConfirmDeleteOpen = $state(false);
+    let isScannerOpen = $state(false);
+    let isQrListOpen = $state(false);
+    let initialQrToken = $state<string | null>(null);
     let registryToDelete = $state<CardlessRegistry | null>(null);
     let registriesToDelete = $state<CardlessRegistry[]>([]);
 
@@ -188,6 +204,27 @@
         isModalOpen = false;
         refreshData();
     }
+
+    function openScanner() {
+        initialQrToken = null;
+        isScannerOpen = true;
+    }
+
+    onMount(() => {
+        const hash = window.location.hash || '';
+        const search = window.location.search || '';
+        const token = parseQrToken(hash) ?? parseQrToken(search);
+        if (!token) return;
+        initialQrToken = token;
+        isScannerOpen = true;
+        // Limpia el parámetro para que recargar no vuelva a abrir el escáner.
+        try {
+            const cleanHash = hash.split('?')[0];
+            history.replaceState(null, '', window.location.pathname + cleanHash);
+        } catch {
+            // ignore
+        }
+    });
 
     function requestDelete(registry: CardlessRegistry) {
         registryToDelete = registry;
@@ -645,6 +682,28 @@
         {/snippet}
 
         {#snippet actions()}
+            <PermissionGuard allowedRoles={['admin', 'operator']}>
+                <Button
+                    variant="soft-blue"
+                    class="flex items-center gap-2 h-10 px-4"
+                    onclick={openScanner}
+                    disabled={!networkStore.isOnline}
+                    title="Escanear QR temporal"
+                >
+                    <ScanLine size={18} class="mr-1.5" />
+                    Escanear QR
+                </Button>
+                <Button
+                    variant="outline"
+                    class="flex items-center gap-2 h-10 px-4"
+                    onclick={() => (isQrListOpen = true)}
+                    title="QR temporales"
+                >
+                    <QrCode size={18} class="mr-1.5" />
+                    QR Temporales
+                </Button>
+            </PermissionGuard>
+
             <ExportDropdown
                 icon={FileSpreadsheet}
                 label="Exportar Excel"
@@ -858,3 +917,13 @@
         registriesToDelete = [];
     }}
 />
+
+<QrScannerModal
+    bind:isOpen={isScannerOpen}
+    initialToken={initialQrToken}
+    onCreated={() => {
+        refreshData();
+    }}
+/>
+
+<TemporaryQrListModal bind:isOpen={isQrListOpen} onChanged={refreshData} />

@@ -12,9 +12,11 @@ create table "public"."cardless_registry" (
   "recorded_at"                      timestamp with time zone default now(),
   "recorded_by"                      uuid,
   "media_type_id"                    uuid,
+  "temporary_access_qr_id"           uuid,
   "card_status_at_registration"      text,
   "responsiva_status_at_registration" boolean,
   constraint "cardless_registry_building_id_fkey" foreign key (building_id) references public.buildings(id) on delete set null,
+  constraint "cardless_registry_temporary_access_qr_id_fkey" foreign key (temporary_access_qr_id) references public.temporary_access_qrs(id) on delete set null,
   constraint "cardless_registry_pkey" primary key (id),
   constraint "cardless_registry_dependency_id_fkey" foreign key (dependency_id) references public.dependencies(id),
   constraint "cardless_registry_media_type_id_fkey" foreign key (media_type_id) references public.access_media_types(id) on delete set null,
@@ -31,6 +33,8 @@ create index idx_cardless_registry_building_id on public.cardless_registry using
 create index idx_cardless_registry_dependency_id on public.cardless_registry using btree (dependency_id);
 
 create index idx_cardless_registry_media_type_id on public.cardless_registry using btree (media_type_id);
+
+create index idx_cardless_registry_temporary_access_qr_id on public.cardless_registry using btree (temporary_access_qr_id);
 
 create index idx_cardless_registry_person_id on public.cardless_registry using btree (person_id);
 

@@ -53,6 +53,7 @@ export type CardlessRegistryInput = {
     comments?: string | null;
     recorded_at?: string;
     media_type_id?: string | null;
+    temporary_access_qr_id?: string | null;
     /** Estado explícito de la tarjeta al momento del registro. */
     card_status_at_registration?: CardlessCardStatus | null;
     /**
@@ -151,6 +152,7 @@ interface RegistryRow {
     recorded_at: string;
     recorded_by: string;
     media_type_id: string | null;
+    temporary_access_qr_id?: string | null;
     card_status_at_registration?: string | null;
     responsiva_status_at_registration: boolean | null;
     personnel?: { first_name: string; last_name: string; employee_no: string } | null;
@@ -178,6 +180,7 @@ const mapCardlessRegistryRecord = (r: RegistryRow): CardlessRegistry => {
         recorded_at: r.recorded_at,
         recorded_by: r.recorded_by,
         media_type_id: r.media_type_id ?? null,
+        temporary_access_qr_id: r.temporary_access_qr_id ?? null,
         card_status_at_registration: isCardlessCardStatus(r.card_status_at_registration)
             ? r.card_status_at_registration
             : null,
