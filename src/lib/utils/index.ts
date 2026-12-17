@@ -114,6 +114,16 @@ export {
 } from './visitQr';
 export type { VisitVerificationFields, VisitVerificationResult } from './visitQr';
 
+export {
+    DEFAULT_QR_EMAIL_TEMPLATE,
+    DEFAULT_RESPONSIVA_EMAIL_TEMPLATE,
+    QR_EMAIL_PLACEHOLDERS,
+    RESPONSIVA_EMAIL_PLACEHOLDERS,
+    renderEmailTemplate,
+    normalizeEmailTemplate,
+} from './emailTemplates';
+export type { EmailTemplate } from './emailTemplates';
+
 export { updateWithLock, fetchCurrentVersion } from './optimisticLock';
 
 export { PASSWORD_MIN_LENGTH, PASSWORD_MAX_BYTES, validateNewPassword } from './password';

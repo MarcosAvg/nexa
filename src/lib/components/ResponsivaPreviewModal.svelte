@@ -4,7 +4,7 @@
     import Button from './Button.svelte';
     import ResponsivaTemplate from './ResponsivaTemplate.svelte';
     import SignatureModal from './modals/SignatureModal.svelte';
-    import { handleError, generateLegalHash } from '../utils';
+    import { handleError, generateLegalHash, renderEmailTemplate } from '../utils';
     import {
         FileSignature,
         Download,
@@ -19,7 +19,7 @@
 
     import { responsivaService, fetchLegalText } from '../services/responsiva';
     import { supabase } from '../supabase';
-    import { mediaState } from '../stores';
+    import { mediaState, settingsState } from '../stores';
 
     import bgImage from '../../assets/responsiva_bg.webp';
 
@@ -214,26 +214,17 @@
             return;
         }
 
-        const subject = `Responsiva de Acceso - Folio ${data.folio} - ${data.nombre}`;
-
         const cardDescription = card?.type || 'Acceso Electrónico';
-
-        const body = `Estimado/a ${data.nombre},
-
-Se adjunta la Carta Responsiva de Entrega de Acceso correspondiente a su equipo/tarjeta.
-
-Detalles del documento:
-• Tipo de acceso: ${cardDescription}
-• Folio: ${data.folio}
-• No. Empleado: ${data.numEmpleado}
-• Dependencia: ${data.dependencia}
-• Fecha de emisión: ${data.fecha}
-${data.legal_hash ? `• ID Transacción: ${data.legal_hash.toUpperCase()}` : ''}
-
-Por favor, conserve este documento para sus registros. Este archivo cuenta con una firma digital y sello de integridad para su validación legal.
-
-Atentamente,
-Control de Accesos - Nexa`;
+        const { subject, body } = renderEmailTemplate(settingsState.responsivaEmailTemplate, {
+            nombre: data.nombre,
+            folio: data.folio,
+            tipo: cardDescription,
+            empleado: data.numEmpleado,
+            dependencia: data.dependencia,
+            fecha: data.fecha,
+            transaccion: data.legal_hash ? `• ID Transacción: ${data.legal_hash.toUpperCase()}` : '',
+            organizacion: settingsState.orgName || 'Nexa',
+        });
 
         // Generar PDF para compartir (independientemente de share vs mailto)
         let pdfFile: File | null = null;

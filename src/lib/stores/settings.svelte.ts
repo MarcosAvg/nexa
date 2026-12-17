@@ -1,4 +1,10 @@
 import { supabase } from '../supabase';
+import {
+    DEFAULT_QR_EMAIL_TEMPLATE,
+    DEFAULT_RESPONSIVA_EMAIL_TEMPLATE,
+    normalizeEmailTemplate,
+    type EmailTemplate,
+} from '../utils/emailTemplates';
 
 /**
  * SettingsState — Configuración persistente del sistema en `app_settings`.
@@ -22,6 +28,12 @@ export class SettingsState {
     orgSupportExtension = $state('000');
     /** Monto de reposición formateado (texto legal). */
     replacementCost = $state('');
+
+    // ─── Plantillas de correo ────────────────────────────────
+    /** Plantilla del correo de QR de acceso temporal. */
+    qrEmailTemplate = $state<EmailTemplate>({ ...DEFAULT_QR_EMAIL_TEMPLATE });
+    /** Plantilla del correo de carta responsiva. */
+    responsivaEmailTemplate = $state<EmailTemplate>({ ...DEFAULT_RESPONSIVA_EMAIL_TEMPLATE });
 
     #loaded = false;
 
@@ -49,10 +61,14 @@ export class SettingsState {
         else if (key === 'orgSupportEmail' && typeof value === 'string') this.orgSupportEmail = value;
         else if (key === 'orgSupportExtension' && typeof value === 'string') this.orgSupportExtension = value;
         else if (key === 'replacementCost' && typeof value === 'string') this.replacementCost = value;
+        else if (key === 'emailTemplateQr')
+            this.qrEmailTemplate = normalizeEmailTemplate(value, DEFAULT_QR_EMAIL_TEMPLATE);
+        else if (key === 'emailTemplateResponsiva')
+            this.responsivaEmailTemplate = normalizeEmailTemplate(value, DEFAULT_RESPONSIVA_EMAIL_TEMPLATE);
     }
 
-    /** Persiste cualquier valor (número o string) como JSON. */
-    async #persistValue(key: string, value: string | number) {
+    /** Persiste cualquier valor JSON en `app_settings`. */
+    async #persistValue(key: string, value: string | number | EmailTemplate) {
         const { error } = await supabase.from('app_settings').upsert({ key, value }, { onConflict: 'key' });
         if (error) throw error;
     }
@@ -108,6 +124,18 @@ export class SettingsState {
         ]);
     }
 
+    /** Persiste las plantillas de correo editables. */
+    async setEmailTemplates(cfg: { qr: EmailTemplate; responsiva: EmailTemplate }) {
+        const qr = normalizeEmailTemplate(cfg.qr, DEFAULT_QR_EMAIL_TEMPLATE);
+        const responsiva = normalizeEmailTemplate(cfg.responsiva, DEFAULT_RESPONSIVA_EMAIL_TEMPLATE);
+        this.qrEmailTemplate = qr;
+        this.responsivaEmailTemplate = responsiva;
+        await Promise.all([
+            this.#persistValue('emailTemplateQr', qr),
+            this.#persistValue('emailTemplateResponsiva', responsiva),
+        ]);
+    }
+
     /** Restablecer valores por defecto y persistir. */
     async resetToDefaults() {
         this.responsivaPickupDays = 7;
@@ -117,6 +145,8 @@ export class SettingsState {
         this.orgSupportEmail = 'soporte@example.com';
         this.orgSupportExtension = '000';
         this.replacementCost = '';
+        this.qrEmailTemplate = { ...DEFAULT_QR_EMAIL_TEMPLATE };
+        this.responsivaEmailTemplate = { ...DEFAULT_RESPONSIVA_EMAIL_TEMPLATE };
         try {
             await Promise.all([
                 this.#persist('responsivaPickupDays', 7),
@@ -126,6 +156,8 @@ export class SettingsState {
                 this.#persistValue('orgSupportEmail', this.orgSupportEmail),
                 this.#persistValue('orgSupportExtension', this.orgSupportExtension),
                 this.#persistValue('replacementCost', this.replacementCost),
+                this.#persistValue('emailTemplateQr', this.qrEmailTemplate),
+                this.#persistValue('emailTemplateResponsiva', this.responsivaEmailTemplate),
             ]);
         } catch {
             // No crítico

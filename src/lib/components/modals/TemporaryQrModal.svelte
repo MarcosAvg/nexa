@@ -9,7 +9,7 @@
 
     import { temporaryAccessQrService } from '../../services/temporaryAccessQr';
     import { cardlessRegistryService } from '../../services/cardlessRegistry';
-    import { catalogState, moduleState } from '../../stores';
+    import { catalogState, moduleState, settingsState } from '../../stores';
     import {
         detectCardlessCardStatus,
         cardlessStatusPresentation,
@@ -17,7 +17,7 @@
     } from '../../utils/cardlessStatus';
     import { buildQrAppUrl } from '../../utils/qrAccess';
     import { generateQrPngDataUrl, dataUrlToBlob } from '../../utils/qrImage';
-    import { handleError } from '../../utils';
+    import { handleError, renderEmailTemplate } from '../../utils';
     import { confirm } from '../../utils/confirmModal.svelte';
     import { supabase } from '../../supabase';
     import { networkStore } from '../../stores/network.svelte';
@@ -230,21 +230,15 @@
 
         isSending = true;
         try {
-            const subject = `Acceso temporal QR - ${person.name} - ${activeQr.reason}`;
-            const body = `Estimado/a ${person.name},
-
-Se adjunta tu Credencial de Acceso Temporal en formato QR, que sustituye temporalmente tu tarjeta de acceso (${activeQr.mediaTypeName || 'medio de acceso'}).
-
-Detalles:
-• Motivo: ${activeQr.reason}
-• No. Empleado: ${person.employee_no || '-'}
-• Dependencia: ${person.dependency || '-'}
-• Fecha de emisión: ${new Date(activeQr.created_at).toLocaleDateString('es-MX')}
-
-Presenta el código QR como imagen o en el archivo PDF al personal de Seguridad en el módulo "Sin Tarjeta". El código es personal y puede ser revocado en cualquier momento.
-
-Atentamente,
-Control de Accesos - Nexa`;
+            const { subject, body } = renderEmailTemplate(settingsState.qrEmailTemplate, {
+                nombre: person.name,
+                motivo: activeQr.reason,
+                medio: activeQr.mediaTypeName || 'medio de acceso',
+                empleado: person.employee_no || '-',
+                dependencia: person.dependency || '-',
+                fecha: new Date(activeQr.created_at).toLocaleDateString('es-MX'),
+                organizacion: settingsState.orgName || 'Nexa',
+            });
 
             const pngBlob = dataUrlToBlob(qrImage);
             const pngFile = new File([pngBlob], `${personFileBase()}.png`, { type: 'image/png' });
