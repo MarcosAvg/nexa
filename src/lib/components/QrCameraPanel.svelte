@@ -2,7 +2,6 @@
     import { onMount, onDestroy } from 'svelte';
     import { ScanLine, RefreshCw, AlertTriangle, Camera, Check, Clock, ExternalLink } from 'lucide-svelte';
     import Button from './Button.svelte';
-    import { parseQrToken } from '../utils/qrAccess';
     import type { QrScanFeedback } from '../utils/qrAccess';
     import { decodeQrFromVideo } from '../utils/qrImage';
 
@@ -107,26 +106,19 @@
 
     async function handleRaw(raw: string) {
         if (processing || destroyed) return;
-        const token = parseQrToken(raw);
-        if (!token) {
-            showFeedback(
-                {
-                    status: 'invalid',
-                    title: 'QR no válido',
-                    message: 'El código escaneado no corresponde a un QR de acceso temporal.',
-                },
-                3500,
-            );
-            return;
-        }
+        const value = (raw ?? '').trim();
+        if (!value) return;
 
         processing = true;
         feedback = null;
         clearFeedbackTimer();
         try {
-            const result = await onDetected(token);
+            const result = await onDetected(value);
             if (!destroyed) {
-                showFeedback(result, result.status === 'success' ? 4500 : 4000);
+                showFeedback(
+                    result,
+                    result.status === 'success' || result.status === 'accepted' ? 5000 : 4000,
+                );
             }
         } catch {
             if (!destroyed) {
