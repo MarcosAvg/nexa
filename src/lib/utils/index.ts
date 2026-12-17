@@ -127,6 +127,8 @@ export type { EmailTemplate } from './emailTemplates';
 export { updateWithLock, fetchCurrentVersion } from './optimisticLock';
 
 export { PASSWORD_MIN_LENGTH, PASSWORD_MAX_BYTES, validateNewPassword } from './password';
+export { validateCreateUserForm } from './userManagement';
+export type { CreateUserFormValues } from './userManagement';
 
 export { computePersonStatus } from './personStatus';
 export type { StatusCardInput } from './personStatus';

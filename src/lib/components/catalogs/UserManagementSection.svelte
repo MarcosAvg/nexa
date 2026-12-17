@@ -15,8 +15,14 @@
     import FilterSelect from '../FilterSelect.svelte';
     import Modal from '../Modal.svelte';
     import Button from '../Button.svelte';
-    import { Shield, Power, KeyRound } from 'lucide-svelte';
-    import { normalizeSearch, validateNewPassword, PASSWORD_MIN_LENGTH } from '../../utils';
+    import DeleteConfirmTypedModal from '../DeleteConfirmTypedModal.svelte';
+    import { Shield, Power, KeyRound, Trash2 } from 'lucide-svelte';
+    import {
+        normalizeSearch,
+        validateNewPassword,
+        validateCreateUserForm,
+        PASSWORD_MIN_LENGTH,
+    } from '../../utils';
     import { confirm } from '../../utils/confirmModal.svelte';
 
     /**
@@ -110,6 +116,20 @@
     let inviteRole = $state('viewer');
     let isInviting = $state(false);
 
+    // Crear usuario directamente
+    let isCreateOpen = $state(false);
+    let createName = $state('');
+    let createEmail = $state('');
+    let createRole = $state('viewer');
+    let createPassword = $state('');
+    let createPasswordConfirm = $state('');
+    let isCreating = $state(false);
+
+    // Eliminar usuario definitivamente
+    let isDeleteOpen = $state(false);
+    let deleteTarget = $state<any>(null);
+    let isDeleting = $state(false);
+
     // Restablecer contraseña
     let isResetOpen = $state(false);
     let resetTarget = $state<any>(null);
@@ -179,6 +199,93 @@
             handleError(e, 'Invitar Usuario');
         } finally {
             isInviting = false;
+        }
+    }
+
+    function openCreateModal() {
+        createName = '';
+        createEmail = '';
+        createRole = 'viewer';
+        createPassword = '';
+        createPasswordConfirm = '';
+        isCreateOpen = true;
+    }
+
+    function clearCreateForm() {
+        createName = '';
+        createEmail = '';
+        createRole = 'viewer';
+        createPassword = '';
+        createPasswordConfirm = '';
+    }
+
+    async function handleCreate() {
+        const validationError = validateCreateUserForm({
+            fullName: createName,
+            email: createEmail,
+            role: createRole,
+            password: createPassword,
+            confirmPassword: createPasswordConfirm,
+        });
+        if (validationError) {
+            toast.error(validationError);
+            return;
+        }
+
+        isCreating = true;
+        try {
+            await profileService.createUser(
+                createEmail.trim(),
+                createName.trim(),
+                createRole,
+                createPassword,
+            );
+            await fetchUsers();
+            isCreateOpen = false;
+            clearCreateForm();
+            toast.success('Usuario creado correctamente');
+        } catch (e) {
+            handleError(e, 'Crear Usuario');
+        } finally {
+            isCreating = false;
+        }
+    }
+
+    function isSelfUser(user: any): boolean {
+        return Boolean(userState.profile && String(userState.profile.id) === String(user.id));
+    }
+
+    function canDeleteUser(user: any): boolean {
+        return !isSelfUser(user) && !isLastActiveAdmin(user);
+    }
+
+    function openDeleteModal(user: any) {
+        if (!canDeleteUser(user)) return;
+        deleteTarget = user;
+        isDeleteOpen = true;
+    }
+
+    function clearDeleteForm() {
+        deleteTarget = null;
+    }
+
+    async function handleDelete() {
+        if (!deleteTarget || isDeleting) return;
+        const target = deleteTarget;
+        isDeleting = true;
+        try {
+            await profileService.deleteUser(
+                String(target.id),
+                `${target.full_name || 'Sin nombre'} — ${target.email}`,
+            );
+            isDeleteOpen = false;
+            clearDeleteForm();
+            await fetchUsers();
+            toast.success('Usuario eliminado definitivamente');
+        } catch (e) {
+            handleError(e, 'Eliminar Usuario');
+        } finally {
+            isDeleting = false;
         }
     }
 
@@ -260,9 +367,10 @@
                 Configura los niveles de acceso de los usuarios registrados
             </p>
         </div>
-        <Button variant="primary" size="sm" onclick={openInviteModal} class="shrink-0">
-            Invitar usuario
-        </Button>
+        <div class="flex flex-wrap items-center justify-end gap-2 shrink-0">
+            <Button variant="secondary" size="sm" onclick={openInviteModal}>Invitar usuario</Button>
+            <Button variant="primary" size="sm" onclick={openCreateModal}>Crear usuario</Button>
+        </div>
     </div>
 
     {#snippet renderUserName(row: any)}
@@ -355,6 +463,18 @@
                         size="sm"
                         onclick={() => toggleActive(row)}
                     />
+                    <IconButton
+                        icon={Trash2}
+                        label={isSelfUser(row)
+                            ? 'No puedes eliminar tu propia cuenta'
+                            : isLastActiveAdmin(row)
+                              ? 'No se puede eliminar al último administrador activo'
+                              : 'Eliminar usuario'}
+                        tone="rose"
+                        size="sm"
+                        disabled={!canDeleteUser(row)}
+                        onclick={() => openDeleteModal(row)}
+                    />
                 </div>
             {/snippet}
         </DataTable>
@@ -377,6 +497,15 @@
             isUserActive(r)
                 ? { label: 'Desactivar', tone: 'rose' as const, onAction: () => toggleActive(r) }
                 : { label: 'Activar', tone: 'emerald' as const, onAction: () => toggleActive(r) },
+            ...(canDeleteUser(r)
+                ? [
+                      {
+                          label: 'Eliminar definitivamente',
+                          tone: 'rose' as const,
+                          onAction: () => openDeleteModal(r),
+                      },
+                  ]
+                : []),
         ]}
     >
         {#snippet title(r: any)}
@@ -497,6 +626,87 @@
     {/snippet}
 </Modal>
 
+<!-- Create User Modal -->
+<Modal
+    bind:isOpen={isCreateOpen}
+    title="Crear Usuario"
+    description="Crea una cuenta confirmada con contraseña inicial. Podrá iniciar sesión de inmediato."
+    onclose={clearCreateForm}
+>
+    <div class="space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+                <label for="create-user-name" class="block text-sm font-medium text-slate-700 mb-1"
+                    >Nombre</label
+                >
+                <Input id="create-user-name" placeholder="Ej. Juan Pérez" bind:value={createName} />
+            </div>
+            <div>
+                <label for="create-user-email" class="block text-sm font-medium text-slate-700 mb-1"
+                    >Correo Electrónico <span class="text-rose-500">*</span></label
+                >
+                <Input
+                    id="create-user-email"
+                    type="email"
+                    autocomplete="off"
+                    placeholder="ejemplo@nexa.com"
+                    bind:value={createEmail}
+                />
+            </div>
+        </div>
+        <div>
+            <label for="create-user-role" class="block text-sm font-medium text-slate-700 mb-1"
+                >Rol de Acceso</label
+            >
+            <Select id="create-user-role" bind:value={createRole} placeholder="">
+                <option value="viewer">Visor (Solo lectura)</option>
+                <option value="operator">Operador (Gestión de datos)</option>
+                <option value="admin">Administrador (Total)</option>
+            </Select>
+        </div>
+        <div
+            class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-800"
+        >
+            La contraseña inicial no se guardará ni se podrá consultar después. Compártela por un medio
+            seguro; el administrador podrá restablecerla más adelante.
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+                <label for="create-user-password" class="block text-sm font-medium text-slate-700 mb-1"
+                    >Contraseña Inicial <span class="text-rose-500">*</span></label
+                >
+                <Input
+                    id="create-user-password"
+                    type="password"
+                    autocomplete="new-password"
+                    minlength={PASSWORD_MIN_LENGTH}
+                    placeholder="Mínimo 8 caracteres"
+                    bind:value={createPassword}
+                />
+            </div>
+            <div>
+                <label
+                    for="create-user-password-confirm"
+                    class="block text-sm font-medium text-slate-700 mb-1"
+                    >Confirmar Contraseña <span class="text-rose-500">*</span></label
+                >
+                <Input
+                    id="create-user-password-confirm"
+                    type="password"
+                    autocomplete="new-password"
+                    minlength={PASSWORD_MIN_LENGTH}
+                    placeholder="Repite la contraseña"
+                    bind:value={createPasswordConfirm}
+                />
+            </div>
+        </div>
+    </div>
+    {#snippet footer()}
+        <Button variant="secondary" onclick={() => (isCreateOpen = false)}>Cancelar</Button>
+        <Button variant="primary" onclick={handleCreate} loading={isCreating}>Crear usuario</Button>
+    {/snippet}
+</Modal>
+
 <!-- Invite User Modal -->
 <Modal
     bind:isOpen={isInviteOpen}
@@ -531,6 +741,17 @@
     {/snippet}
 </Modal>
 
+<!-- Delete User Modal -->
+<DeleteConfirmTypedModal
+    bind:isOpen={isDeleteOpen}
+    title="Eliminar Usuario"
+    description="La cuenta y su acceso se eliminarán definitivamente. El historial de acciones se conservará."
+    targetName={deleteTarget?.email || deleteTarget?.full_name || String(deleteTarget?.id ?? '')}
+    confirmText="Eliminar usuario"
+    onCancel={clearDeleteForm}
+    onConfirm={handleDelete}
+/>
+
 <!-- Reset Password Modal -->
 <Modal
     bind:isOpen={isResetOpen}
@@ -545,9 +766,11 @@
             </p>
             <p class="text-xs text-slate-500 break-all">{resetTarget?.email}</p>
         </div>
-        <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-800">
-            La contraseña anterior dejará de funcionar inmediatamente. La nueva contraseña será
-            definitiva y no se podrá consultar después.
+        <div
+            class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-medium text-amber-800"
+        >
+            La contraseña anterior dejará de funcionar inmediatamente. La nueva contraseña será definitiva y
+            no se podrá consultar después.
         </div>
         <div>
             <label for="reset-password" class="block text-sm font-medium text-slate-700 mb-1">
