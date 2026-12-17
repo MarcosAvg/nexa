@@ -268,7 +268,7 @@
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
         <div
-            class="relative w-full rounded-xl overflow-hidden bg-slate-900 aspect-video flex items-center justify-center"
+            class="relative w-full rounded-xl overflow-hidden bg-slate-900 aspect-[4/3] max-h-[400px] flex items-center justify-center"
         >
             <video
                 bind:this={videoEl}
@@ -293,7 +293,7 @@
             {#if cameraReady && !processing && !feedback}
                 <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
                     <div
-                        class="w-[58%] max-w-[220px] aspect-square rounded-2xl border-2 border-white/80 shadow-[0_0_0_9999px_rgba(15,23,42,0.35)]"
+                        class="w-[74%] max-w-[330px] aspect-square rounded-2xl border-[3px] border-white/85 shadow-[0_0_0_9999px_rgba(15,23,42,0.35)]"
                     >
                         <div class="w-full h-0.5 bg-emerald-400/90 mt-[45%] animate-pulse"></div>
                     </div>
